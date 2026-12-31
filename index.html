@@ -1,0 +1,3654 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Roulette Kessel-Analyse v12.2</title>
+    <style>
+        /* =====================================================================
+           DESIGN-TOKENS & BASISSTYLES (Dark Mode, Mobile-First 100dvh)
+           Layout-Basis: v12 / v12.1 / v12.2
+           ===================================================================== */
+        :root {
+            --bg-dark: #111827;
+            --bg-card: #1f2937;
+            --bg-light: #e5e7eb;
+            --text-light: #f9fafb;
+            --text-dark: #111827;
+            --text-muted: #9ca3af;
+            --green: #10b981;
+            --green-dark: #059669;
+            --red: #ef4444;
+            --red-dark: #b91c1c;
+            --yellow: #facc15;
+            --blue: #3b82f6;
+            --border-subtle: rgba(255, 255, 255, 0.12);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            background-color: var(--bg-dark);
+            color: var(--text-light);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.3;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        /* 1. HAUPTCONTAINER: Exakt 100dvh ohne Scrollen während der Erfassung */
+        #main-view {
+            height: 100vh;
+            height: 100dvh;
+            width: 100%;
+            max-width: 480px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 8px 10px 10px 10px;
+            overflow: hidden;
+            gap: 6px;
+        }
+
+        /* MATRIX-LEISTE: Strikte Trennung nach Kessel (K1/K2) & Croupier (C1–C5) */
+        .matrix-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .pill-group {
+            display: flex;
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 2px;
+            gap: 2px;
+        }
+
+        .pill-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 5px 8px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.12s ease, color 0.12s ease;
+        }
+
+        .pill-btn.active-k {
+            background: var(--blue);
+            color: #ffffff;
+        }
+
+        .pill-btn.active-c {
+            background: #f59e0b;
+            color: #111827;
+        }
+
+        /* HEADER: Richtungswahl L (Grün) und R (Rot) mit schaltbarem Auto-Switch */
+        .header {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .dir-btn {
+            height: 44px;
+            border-radius: 12px;
+            font-size: 1.15rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            border: 2px solid var(--border-subtle);
+            background-color: var(--bg-card);
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            cursor: pointer;
+            transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+            opacity: 0.48;
+        }
+
+        .dir-btn:active {
+            transform: scale(0.96);
+        }
+
+        .dir-btn.active-L {
+            background: linear-gradient(135deg, var(--green-dark), var(--green));
+            color: #ffffff;
+            border-color: #6ee7b7;
+            box-shadow: 0 0 14px rgba(16, 185, 129, 0.55);
+            opacity: 1;
+        }
+
+        .dir-btn.active-R {
+            background: linear-gradient(135deg, var(--red-dark), var(--red));
+            color: #ffffff;
+            border-color: #fca5a5;
+            box-shadow: 0 0 14px rgba(239, 68, 68, 0.55);
+            opacity: 1;
+        }
+
+        .dir-btn.locked-dir {
+            opacity: 0.32;
+            cursor: not-allowed;
+        }
+
+        .dir-count {
+            font-size: 0.68rem;
+            font-weight: 800;
+            padding: 1px 6px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.28);
+        }
+
+        /* GUIDED-WORKFLOW-BANNER IM TILT-MODUS (wartet auf Raute) */
+        .guided-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: rgba(250, 204, 21, 0.16);
+            border: 1px solid rgba(250, 204, 21, 0.6);
+            color: #fef08a;
+            border-radius: 10px;
+            padding: 5px 9px;
+            font-size: 0.69rem;
+            font-weight: 800;
+            flex-shrink: 0;
+        }
+
+        .guided-banner-actions {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-shrink: 0;
+        }
+
+        .guided-btn {
+            border: 1px solid rgba(254, 240, 138, 0.55);
+            background: rgba(17, 24, 39, 0.8);
+            color: #fef9c3;
+            font-size: 0.63rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .guided-btn.cancel {
+            border-color: rgba(252, 165, 165, 0.6);
+            color: #fecaca;
+        }
+
+        /* 2. ROULETTE-RAD (Zentrum) */
+        .wheel-container {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .wheel-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            padding: 4px 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #roulette-svg, #tilt-svg {
+            width: 100%;
+            height: 100%;
+            max-width: 100%;
+            max-height: 100%;
+            aspect-ratio: 1 / 1;
+            display: block;
+            filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.55));
+        }
+
+        .wheel-slice {
+            cursor: pointer;
+            transition: opacity 0.1s ease;
+        }
+
+        .wheel-slice:active {
+            opacity: 0.7;
+        }
+
+        .wheel-slice.selected-kn3 {
+            stroke: var(--yellow) !important;
+            stroke-width: 2.6 !important;
+            filter: brightness(1.3);
+        }
+
+        .diamond-hit {
+            cursor: pointer;
+        }
+
+        .diamond-hit:active {
+            opacity: 0.75;
+        }
+
+        /* Zentrales Status-Display im Inneren des SVG-Kessels */
+        .center-display {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            text-align: center;
+        }
+
+        .center-badge {
+            font-size: 0.64rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            padding: 2px 8px;
+            border-radius: 999px;
+            margin-bottom: 3px;
+        }
+
+        .center-badge.badge-L {
+            background: rgba(16, 185, 129, 0.22);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.45);
+        }
+
+        .center-badge.badge-R {
+            background: rgba(239, 68, 68, 0.22);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.45);
+        }
+
+        .center-mode {
+            font-size: clamp(2rem, 7.5vw, 2.85rem);
+            font-weight: 900;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+            line-height: 1;
+        }
+
+        .center-mode.mode-zf {
+            color: var(--yellow);
+        }
+
+        .center-mode.mode-speed {
+            color: #60a5fa;
+            font-size: clamp(1.5rem, 6vw, 2.2rem);
+        }
+
+        .center-kn3-info {
+            margin-top: 5px;
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: var(--yellow);
+            background: rgba(0, 0, 0, 0.65);
+            border: 1px solid rgba(250, 204, 21, 0.5);
+            padding: 2px 8px;
+            border-radius: 999px;
+            display: none;
+        }
+
+        .center-kn3-info.visible {
+            display: inline-block;
+        }
+
+        .center-rr-pill {
+            margin-top: 4px;
+            font-size: 0.6rem;
+            font-weight: 800;
+            color: #fde68a;
+            background: rgba(120, 53, 15, 0.65);
+            border: 1px solid rgba(250, 204, 21, 0.45);
+            padding: 1px 7px;
+            border-radius: 999px;
+            display: none;
+        }
+
+        .center-rr-pill.visible {
+            display: inline-block;
+        }
+
+        /* 3. SETZTIPPS-FELD & 4. PROGNOSE-BOX */
+        .bottom-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .light-box {
+            background-color: var(--bg-light);
+            color: var(--text-dark);
+            border-radius: 14px;
+            padding: 7px 11px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        }
+
+        .bet-tips-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 4px;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+
+        .bet-tips-title {
+            font-size: 0.63rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            color: #374151;
+        }
+
+        .bet-tips-controls {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-wrap: wrap;
+        }
+
+        .vis-toggle-btn {
+            border: 1px solid #9ca3af;
+            background: #ffffff;
+            color: #374151;
+            font-size: 0.59rem;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 6px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .vis-toggle-btn.active {
+            background: #78350f;
+            color: #fef3c7;
+            border-color: #78350f;
+        }
+
+        .vis-toggle-btn.autoswitch-on {
+            background: #111827;
+            color: var(--yellow);
+            border-color: #111827;
+        }
+
+        .bet-tips-coverage {
+            font-size: 0.62rem;
+            font-weight: 800;
+            color: #065f46;
+            background: #d1fae5;
+            padding: 1px 6px;
+            border-radius: 6px;
+            display: none;
+            white-space: nowrap;
+        }
+
+        .bet-tips-coverage.visible {
+            display: inline-block;
+        }
+
+        .bet-tips-content {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 5px;
+            min-height: 24px;
+        }
+
+        .bet-tips-placeholder {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #6b7280;
+        }
+
+        .bet-chip {
+            font-size: 0.73rem;
+            font-weight: 800;
+            color: #111827;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            padding: 3px 7px;
+            border-radius: 8px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+            white-space: nowrap;
+        }
+
+        .bet-chip.chip-center {
+            border-color: #eab308;
+            background: #fef9c3;
+        }
+
+        .bet-chip.chip-vis {
+            border-color: #b45309;
+            background: #fde68a;
+            color: #78350f;
+        }
+
+        .signal-tag {
+            font-size: 0.58rem;
+            font-weight: 900;
+            padding: 1px 5px;
+            border-radius: 5px;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        .signal-tag.unconfirmed {
+            background: #e5e7eb;
+            color: #4b5563;
+            border: 1px solid #9ca3af;
+        }
+
+        .signal-tag.confirmed {
+            background: #d1fae5;
+            color: #065f46;
+            border: 1px solid #34d399;
+        }
+
+        .signal-tag.zero-var {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #f59e0b;
+        }
+
+        /* PROGNOSE-BOX */
+        .prognose-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 12px;
+        }
+
+        .prog-label-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .prog-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background-color: var(--green);
+            flex-shrink: 0;
+        }
+
+        .prog-dot.dot-R {
+            background-color: var(--red);
+        }
+
+        .prog-meta {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.15;
+        }
+
+        .prog-label {
+            font-size: 1.02rem;
+            font-weight: 900;
+            color: var(--text-dark);
+        }
+
+        .prog-resolution {
+            font-size: 0.62rem;
+            font-weight: 800;
+            color: #374151;
+        }
+
+        .prog-right {
+            text-align: right;
+            line-height: 1.15;
+        }
+
+        .prog-value {
+            font-size: 1.28rem;
+            font-weight: 900;
+            color: var(--text-dark);
+        }
+
+        .prog-method {
+            font-size: 0.63rem;
+            font-weight: 700;
+            color: #4b5563;
+        }
+
+        .prog-method.no-signal {
+            color: #92400e;
+            font-weight: 800;
+        }
+
+        /* TILT-STEUERUNG IN HELLEN BOXEN */
+        .tilt-ctrl-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+
+        .tilt-seg {
+            display: flex;
+            background: #d1d5db;
+            border-radius: 9px;
+            padding: 2px;
+            gap: 2px;
+        }
+
+        .tilt-seg-btn {
+            border: none;
+            background: transparent;
+            color: #374151;
+            font-size: 0.69rem;
+            font-weight: 800;
+            padding: 4px 7px;
+            border-radius: 7px;
+            cursor: pointer;
+        }
+
+        .tilt-seg-btn.active {
+            background: #111827;
+            color: var(--yellow);
+        }
+
+        .tilt-actions {
+            display: flex;
+            gap: 4px;
+            flex-wrap: wrap;
+        }
+
+        .tilt-mini-btn {
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #111827;
+            font-size: 0.67rem;
+            font-weight: 800;
+            padding: 4px 6px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .tilt-mini-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .tilt-mini-btn.btn-demo {
+            background: #fef08a;
+            border-color: #eab308;
+        }
+
+        .tilt-mini-btn.btn-reset {
+            color: #b91c1c;
+            border-color: #fca5a5;
+            background: #fee2e2;
+        }
+
+        /* Kalibrierungs-Offset-Zeile */
+        .tilt-offset-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+            margin-top: 5px;
+            padding-top: 5px;
+            border-top: 1px solid #cbd5e1;
+            font-size: 0.64rem;
+            font-weight: 800;
+            color: #374151;
+            flex-wrap: wrap;
+        }
+
+        .offset-controls {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+        }
+
+        .offset-btn {
+            border: 1px solid #9ca3af;
+            background: #ffffff;
+            color: #111827;
+            font-size: 0.64rem;
+            font-weight: 900;
+            padding: 2px 6px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .offset-btn.active {
+            background: #111827;
+            color: var(--yellow);
+            border-color: #111827;
+        }
+
+        .tilt-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            text-align: center;
+        }
+
+        .tilt-stat-val {
+            font-size: 0.98rem;
+            font-weight: 900;
+            color: #111827;
+            line-height: 1.1;
+        }
+
+        .tilt-stat-lbl {
+            font-size: 0.6rem;
+            font-weight: 700;
+            color: #4b5563;
+            text-transform: uppercase;
+        }
+
+        .tilt-sig-bar {
+            margin-top: 5px;
+            padding-top: 4px;
+            border-top: 1px solid #d1d5db;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.68rem;
+            font-weight: 800;
+            gap: 4px;
+        }
+
+        .sig-pill {
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.63rem;
+            font-weight: 800;
+        }
+
+        .sig-none { background: #d1d5db; color: #374151; }
+        .sig-low  { background: #d1fae5; color: #065f46; }
+        .sig-med  { background: #fde68a; color: #92400e; }
+        .sig-high { background: #fecaca; color: #991b1b; }
+
+        .is-hidden {
+            display: none !important;
+        }
+
+        /* GROSSES, DAUMENFREUNDLICHES GESCHWINDIGKEITS-OVERLAY */
+        #speed-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 14, 23, 0.88);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 60;
+        }
+
+        #speed-overlay.open {
+            display: flex;
+        }
+
+        .speed-card {
+            width: 100%;
+            max-width: 420px;
+            background: var(--bg-card);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 22px;
+            padding: 20px 16px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .speed-title {
+            text-align: center;
+            font-size: 1.05rem;
+            font-weight: 900;
+            letter-spacing: 0.02em;
+            color: #f9fafb;
+        }
+
+        .speed-subtitle {
+            text-align: center;
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            margin-top: -8px;
+        }
+
+        .speed-btn {
+            width: 100%;
+            height: 82px;
+            border-radius: 16px;
+            border: 2px solid transparent;
+            font-size: 1.45rem;
+            font-weight: 900;
+            letter-spacing: 0.03em;
+            color: #ffffff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            transition: transform 0.1s ease, filter 0.1s ease, box-shadow 0.15s ease;
+        }
+
+        .speed-btn:active {
+            transform: scale(0.97);
+            filter: brightness(1.1);
+        }
+
+        .speed-btn.is-last-speed {
+            box-shadow: 0 0 0 3px var(--yellow), 0 0 18px rgba(250, 204, 21, 0.45);
+        }
+
+        .speed-btn small {
+            font-size: 0.85rem;
+            font-weight: 700;
+            opacity: 0.88;
+        }
+
+        .speed-slow {
+            background: linear-gradient(135deg, #1d4ed8, #3b82f6);
+            border-color: #93c5fd;
+        }
+
+        .speed-mid {
+            background: linear-gradient(135deg, #b45309, #f59e0b);
+            border-color: #fde68a;
+        }
+
+        .speed-fast {
+            background: linear-gradient(135deg, #b91c1c, #ef4444);
+            border-color: #fca5a5;
+        }
+
+        .speed-cancel {
+            width: 100%;
+            height: 50px;
+            border-radius: 12px;
+            border: 1px solid var(--border-subtle);
+            background: rgba(255, 255, 255, 0.08);
+            color: #d1d5db;
+            font-size: 0.92rem;
+            font-weight: 800;
+            cursor: pointer;
+            margin-top: 2px;
+        }
+
+        /* VERLAUF & VERFAHRENS-VERGLEICH UNTERHALB VON 100dvh */
+        #details-section {
+            width: 100%;
+            max-width: 480px;
+            margin: 0 auto;
+            padding: 14px 10px 44px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .section-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .section-title {
+            font-size: 0.88rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #d1d5db;
+        }
+
+        .sample-badge {
+            font-size: 0.65rem;
+            font-weight: 800;
+            padding: 3px 8px;
+            border-radius: 999px;
+            border: 1px solid transparent;
+            white-space: nowrap;
+        }
+
+        .sample-low {
+            background: rgba(239, 68, 68, 0.16);
+            color: #fca5a5;
+            border-color: rgba(239, 68, 68, 0.4);
+        }
+
+        .sample-mid {
+            background: rgba(250, 204, 21, 0.16);
+            color: #fde047;
+            border-color: rgba(250, 204, 21, 0.4);
+        }
+
+        .sample-ok {
+            background: rgba(16, 185, 129, 0.16);
+            color: #6ee7b7;
+            border-color: rgba(16, 185, 129, 0.4);
+        }
+
+        .math-note {
+            font-size: 0.71rem;
+            color: var(--text-muted);
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 8px 10px;
+            margin-bottom: 8px;
+            line-height: 1.4;
+        }
+
+        .math-note strong {
+            color: #e5e7eb;
+        }
+
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            overflow: hidden;
+        }
+
+        .ranking-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.71rem;
+        }
+
+        .ranking-table th, .ranking-table td {
+            padding: 7px 7px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .ranking-table th {
+            font-size: 0.62rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+            background: rgba(0, 0, 0, 0.22);
+        }
+
+        .ranking-table tr.is-best {
+            background: rgba(250, 204, 21, 0.12);
+        }
+
+        .ranking-table tr.is-best td:first-child {
+            color: var(--yellow);
+            font-weight: 900;
+        }
+
+        .res-badge {
+            display: inline-block;
+            font-size: 0.59rem;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #e5e7eb;
+            white-space: nowrap;
+        }
+
+        .res-badge.res-37 {
+            background: rgba(59, 130, 246, 0.25);
+            color: #93c5fd;
+        }
+
+        .baseline-tag {
+            display: inline-block;
+            font-size: 0.58rem;
+            font-weight: 800;
+            padding: 1px 4px;
+            border-radius: 4px;
+            margin-left: 4px;
+            background: rgba(239, 68, 68, 0.18);
+            color: #fca5a5;
+        }
+
+        .baseline-tag.above {
+            background: rgba(16, 185, 129, 0.22);
+            color: #6ee7b7;
+        }
+
+        .history-actions {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .action-btn {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 6px 9px;
+            border-radius: 8px;
+            border: 1px solid var(--border-subtle);
+            background-color: var(--bg-card);
+            color: #e5e7eb;
+            cursor: pointer;
+        }
+
+        .action-btn.btn-export {
+            background-color: rgba(59, 130, 246, 0.16);
+            border-color: rgba(59, 130, 246, 0.4);
+            color: #93c5fd;
+        }
+
+        .action-btn.btn-danger {
+            background-color: rgba(239, 68, 68, 0.14);
+            border-color: rgba(239, 68, 68, 0.35);
+            color: #fca5a5;
+        }
+
+        .action-btn:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+        }
+
+        .filter-tabs {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .filter-tab {
+            padding: 8px 0;
+            font-size: 0.75rem;
+            font-weight: 800;
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .filter-tab.active-CUR {
+            color: #ffffff;
+            border-bottom-color: var(--yellow);
+        }
+
+        .filter-tab.active-KC {
+            color: #93c5fd;
+            border-bottom-color: var(--blue);
+        }
+
+        .filter-tab.active-ALL {
+            color: #ffffff;
+            border-bottom-color: #ffffff;
+        }
+
+        .history-list {
+            max-height: 45vh;
+            overflow-y: auto;
+        }
+
+        .history-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 9px 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .history-item:last-child {
+            border-bottom: none;
+        }
+
+        .history-left {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .history-tag {
+            font-size: 0.62rem;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #e5e7eb;
+        }
+
+        .history-tilt-tag {
+            font-size: 0.61rem;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 5px;
+            background: rgba(250, 204, 21, 0.18);
+            color: #fde047;
+            border: 1px solid rgba(250, 204, 21, 0.35);
+        }
+
+        .history-dir {
+            font-size: 0.66rem;
+            font-weight: 900;
+            padding: 1px 5px;
+            border-radius: 5px;
+        }
+
+        .history-dir.dir-L {
+            background: rgba(16, 185, 129, 0.2);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+
+        .history-dir.dir-R {
+            background: rgba(239, 68, 68, 0.2);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.35);
+        }
+
+        .history-coup {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.82rem;
+            font-weight: 800;
+        }
+
+        .num-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            font-size: 0.68rem;
+            font-weight: 800;
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .num-green { background-color: #059669; }
+        .num-red { background-color: #dc2626; }
+        .num-black { background-color: #111827; border-color: #6b7280; }
+
+        .history-delta {
+            color: var(--yellow);
+            font-weight: 900;
+            font-size: 0.82rem;
+        }
+
+        .history-time {
+            font-size: 0.64rem;
+            color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .history-empty {
+            padding: 24px 16px;
+            text-align: center;
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        /* TOAST: Unten mittig – überlappt niemals die L/R-Buttons */
+        #toast {
+            position: fixed;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%) translateY(8px);
+            background: rgba(17, 24, 39, 0.96);
+            color: #f9fafb;
+            border: 1px solid rgba(250, 204, 21, 0.55);
+            padding: 8px 15px;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            z-index: 90;
+            max-width: calc(100vw - 24px);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+        }
+
+        #toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* MODALS (ersetzen browserseitige alert/confirm-Dialoge) */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.78);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 80;
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        .modal-box {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 20px;
+            width: 100%;
+            max-width: 320px;
+            text-align: center;
+        }
+
+        .modal-title {
+            font-size: 1rem;
+            font-weight: 800;
+            margin-bottom: 8px;
+        }
+
+        .modal-text {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-bottom: 16px;
+        }
+
+        .modal-btns {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .modal-btn {
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 0.82rem;
+            font-weight: 800;
+            border: none;
+            cursor: pointer;
+        }
+
+        .modal-cancel {
+            background: rgba(255, 255, 255, 0.12);
+            color: #ffffff;
+        }
+
+        .modal-confirm {
+            background: var(--red);
+            color: #ffffff;
+        }
+
+        .modal-confirm-warn {
+            background: var(--yellow);
+            color: var(--text-dark);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Dezente Benachrichtigungsleiste (Toast) -->
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <!-- 1. HAUPTCONTAINER (Exakt 100dvh, kein Scrollen während der Erfassung) -->
+    <div id="main-view">
+        <!-- MATRIX-LEISTE: Kessel (K1/K2) & Croupier (C1–C5) für strikt getrennte Datentöpfe -->
+        <div class="matrix-bar">
+            <div class="pill-group" id="kessel-group">
+                <button class="pill-btn active-k" data-k="K1" type="button">K1</button>
+                <button class="pill-btn" data-k="K2" type="button">K2</button>
+            </div>
+            <div class="pill-group" id="croupier-group">
+                <button class="pill-btn active-c" data-c="C1" type="button">C1</button>
+                <button class="pill-btn" data-c="C2" type="button">C2</button>
+                <button class="pill-btn" data-c="C3" type="button">C3</button>
+                <button class="pill-btn" data-c="C4" type="button">C4</button>
+                <button class="pill-btn" data-c="C5" type="button">C5</button>
+            </div>
+        </div>
+
+        <!-- HEADER: Linkswurf (L) / Rechtswurf (R) mit Zählern für den AKTUELLEN Datentopf -->
+        <header class="header">
+            <button id="btn-L" class="dir-btn active-L" type="button" title="Zählt nur Würfe im aktuellen Topf">
+                <span>L</span>
+                <span id="count-L" class="dir-count">0</span>
+            </button>
+            <button id="btn-R" class="dir-btn" type="button" title="Zählt nur Würfe im aktuellen Topf">
+                <span id="count-R" class="dir-count">0</span>
+                <span>R</span>
+            </button>
+        </header>
+
+        <!-- GUIDED-WORKFLOW-BANNER (sichtbar im Tilt-Modus, wenn ein Coup auf die Raute wartet) -->
+        <div id="guided-tilt-banner" class="guided-banner is-hidden" role="status">
+            <span id="guided-tilt-text">Coup wartet auf Kollisionsraute (KN3 · Dir · Speed)</span>
+            <div class="guided-banner-actions">
+                <button id="btn-guided-skip-tilt" class="guided-btn" type="button">Ohne Tilt → ZF</button>
+                <button id="btn-guided-cancel" class="guided-btn cancel" type="button">Abbrechen</button>
+            </div>
+        </div>
+
+        <!-- RAD-BEREICH: MODUS 1 (KN3 ↔ ZF Interaktiver Kessel) -->
+        <div id="corr-wheel-area" class="wheel-container">
+            <div class="wheel-wrapper">
+                <svg id="roulette-svg" viewBox="-24 -24 408 408" preserveAspectRatio="xMidYMid meet" aria-label="Interaktiver Roulette-Kessel"></svg>
+                <div class="center-display">
+                    <div id="center-badge" class="center-badge badge-L">K1 · C1 · L · M</div>
+                    <div id="center-mode" class="center-mode">KN3</div>
+                    <div id="center-kn3-info" class="center-kn3-info">KN3: –</div>
+                    <div id="center-rr-pill" class="center-rr-pill">RR: Fach –</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RAD-BEREICH: MODUS 2 (Symmetrischer Tilt-Detektor mit 8 oder 12 Rauten) -->
+        <div id="tilt-wheel-area" class="wheel-container is-hidden">
+            <div class="wheel-wrapper">
+                <svg id="tilt-svg" viewBox="0 0 360 360" preserveAspectRatio="xMidYMid meet" aria-label="Symmetrischer Tilt-Detektor mit Rauten"></svg>
+            </div>
+        </div>
+
+        <!-- UNTERER BEREICH: MODUS 1 (Setztipps max. 3 Jetons & Prognose-Box) -->
+        <div id="corr-bottom" class="bottom-stack">
+            <div class="light-box">
+                <div class="bet-tips-header">
+                    <span id="bet-tips-title" class="bet-tips-title">Setztipps (strikt max. 3 Jetons)</span>
+                    <div class="bet-tips-controls">
+                        <button id="btn-corr-autoswitch" class="vis-toggle-btn autoswitch-on" type="button" title="Auto-Switch L↔R nach jedem gespeicherten Coup">L↔R: AN</button>
+                        <button id="btn-vis-toggle" class="vis-toggle-btn" type="button" title="Vis-à-vis-Modus (optional): Standardmäßig AUS, damit der Hauptsektor unverfälscht bleibt">Vis-à-vis: AUS</button>
+                        <span id="signal-status-tag" class="signal-tag unconfirmed is-hidden">Unbestätigt</span>
+                        <span id="bet-tips-coverage" class="bet-tips-coverage">0/9 Kern</span>
+                    </div>
+                </div>
+                <div id="bet-tips-content" class="bet-tips-content">
+                    <span class="bet-tips-placeholder">KN3 wählen → Prognose/Speed → Tilt → ZF</span>
+                </div>
+            </div>
+
+            <div class="light-box prognose-box">
+                <div class="prog-label-wrap">
+                    <span id="prog-dot" class="prog-dot"></span>
+                    <div class="prog-meta">
+                        <span id="prog-label" class="prog-label">Δ<sub>prog</sub> =</span>
+                        <span id="prog-resolution" class="prog-resolution">Topf: Mittel</span>
+                    </div>
+                </div>
+                <div class="prog-right">
+                    <div id="prog-value" class="prog-value">–</div>
+                    <div id="prog-method" class="prog-method">Sammle Daten (0/3)</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- UNTERER BEREICH: MODUS 2 (Tilt-Steuerung, entkoppelte Speed-Wahl, Offset-Kalibrierung & Chi²-Statistik) -->
+        <div id="tilt-bottom" class="bottom-stack is-hidden">
+            <div class="light-box">
+                <div class="tilt-ctrl-row">
+                    <div class="tilt-seg">
+                        <button id="btn-dc-8" class="tilt-seg-btn active" type="button">8R</button>
+                        <button id="btn-dc-12" class="tilt-seg-btn" type="button">12R</button>
+                    </div>
+                    <!-- Entkoppelte Geschwindigkeit für den Tilt-Detektor -->
+                    <div class="tilt-seg" id="tilt-speed-group" title="Eigene Geschwindigkeit nur für den Tilt-Detektor">
+                        <button class="tilt-seg-btn" data-ts="slow" type="button">L</button>
+                        <button class="tilt-seg-btn active" data-ts="mid" type="button">M</button>
+                        <button class="tilt-seg-btn" data-ts="fast" type="button">S</button>
+                    </div>
+                    <div class="tilt-actions">
+                        <button id="btn-tilt-autoswitch" class="tilt-mini-btn" type="button" title="Auto-Switch L↔R nach Tap">L↔R: AN</button>
+                        <button id="btn-tilt-undo" class="tilt-mini-btn" type="button">Undo</button>
+                        <button id="btn-tilt-demo" class="tilt-mini-btn btn-demo" type="button">Demo</button>
+                        <button id="btn-tilt-reset" class="tilt-mini-btn btn-reset" type="button">Reset</button>
+                    </div>
+                </div>
+                <!-- Kalibrierungs-Offset: pro Kessel & Richtung (K_dir), referenziert Kessel-0 (12 Uhr) mit UZS/GUZS -->
+                <div class="tilt-offset-row">
+                    <span id="offset-label">RR-Anker 0° (K1·L · GUZS):</span>
+                    <div class="offset-controls">
+                        <button id="btn-offset-toggle" class="offset-btn" type="button">AUS</button>
+                        <button id="btn-offset-minus" class="offset-btn" type="button" title="-1 Fach">−</button>
+                        <span id="offset-val">Fach 0 (0F GUZS)</span>
+                        <button id="btn-offset-plus" class="offset-btn" type="button" title="+1 Fach">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="light-box">
+                <div class="tilt-stats-grid">
+                    <div>
+                        <div id="tilt-stat-n" class="tilt-stat-val">0</div>
+                        <div class="tilt-stat-lbl">n Würfe</div>
+                    </div>
+                    <div>
+                        <div id="tilt-stat-chi2" class="tilt-stat-val">0.00</div>
+                        <div class="tilt-stat-lbl">χ²-Wert</div>
+                    </div>
+                    <div>
+                        <div id="tilt-stat-hkr" class="tilt-stat-val">–</div>
+                        <div class="tilt-stat-lbl">HKR</div>
+                    </div>
+                    <div>
+                        <div id="tilt-stat-dev" class="tilt-stat-val">0%</div>
+                        <div class="tilt-stat-lbl">Peak-Abw.</div>
+                    </div>
+                </div>
+                <div class="tilt-sig-bar">
+                    <span id="tilt-sig-bucket">K1 · C1 · L · M · 8R</span>
+                    <span id="tilt-sig-pill" class="sig-pill sig-none">Zu wenig Daten (0/24)</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GROSSES GESCHWINDIGKEITS-OVERLAY (wird nach jeder KN3-Wahl angezeigt) -->
+    <div id="speed-overlay" role="dialog" aria-modal="true" aria-label="Relativgeschwindigkeit wählen">
+        <div class="speed-card">
+            <div class="speed-title">Relativgeschwindigkeit</div>
+            <div id="speed-subtitle" class="speed-subtitle">KN3 gewählt – wie schnell läuft die Kugel?</div>
+            <button id="btn-speed-slow" class="speed-btn speed-slow" type="button">
+                <span>Langsam</span>
+                <small>L</small>
+            </button>
+            <button id="btn-speed-mid" class="speed-btn speed-mid" type="button">
+                <span>Mittel</span>
+                <small>M</small>
+            </button>
+            <button id="btn-speed-fast" class="speed-btn speed-fast" type="button">
+                <span>Schnell</span>
+                <small>S</small>
+            </button>
+            <button id="btn-speed-cancel" class="speed-cancel" type="button">Abbrechen (KN3 neu wählen)</button>
+        </div>
+    </div>
+
+    <!-- UNTERHALB 100dvh: WALK-FORWARD-VERGLEICH & VERLAUF -->
+    <section id="details-section">
+        <div>
+            <div class="section-header">
+                <h2 class="section-title">8-Verfahren-Vergleich (Walk-Forward)</h2>
+                <span id="sample-warning-badge" class="sample-badge sample-low">n = 0 · Sehr kleine Stichprobe</span>
+            </div>
+            <div class="math-note">
+                <strong>Zufalls-Baseline (9er-Fenster):</strong> 9 / 37 ≈ <strong>24,3 %</strong>. Ein Verfahren erhält nur dann einen <strong>★</strong>, wenn es bei <em>≥ 5 Backtest-Würfen</em> über dieser Zufallserwartung liegt.<br>
+                <strong>Rayleigh-Test (diff, 37 Fächer, Wilkie-Korrektur):</strong> <span id="rayleigh-note-text">ab n ≥ 3 berechenbar</span>.<br>
+                <strong>Hinweis zu 4-Sektoren-Modellen:</strong> Da 37 / 4 = <strong>9,25 Fächer</strong> ergibt, arbeiten diese 5 Verfahren als <em>gerundete Sektor-Näherung</em> (konsistente Rundung auf Fächer-Mitte im Backtest &amp; Overlay).
+            </div>
+            <div class="card">
+                <table class="ranking-table">
+                    <thead>
+                        <tr>
+                            <th>Verfahren</th>
+                            <th>Auflösung</th>
+                            <th>Prognose</th>
+                            <th>Quote (9er-Fenster)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ranking-body">
+                        <tr><td colspan="4" class="history-empty">Ab 3 Würfen Prognose · Backtest-Quote ab 4 Würfen.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div>
+            <div class="section-header">
+                <h2 class="section-title">Verlauf</h2>
+                <div class="history-actions">
+                    <button id="btn-export-csv" class="action-btn btn-export" type="button">CSV</button>
+                    <button id="btn-export-json" class="action-btn btn-export" type="button">JSON</button>
+                    <button id="btn-import-json" class="action-btn btn-export" type="button">Import</button>
+                    <input type="file" id="input-import-json" accept=".json,application/json" style="display:none">
+                    <button id="btn-undo" class="action-btn" type="button">Rückgängig</button>
+                    <button id="btn-clear" class="action-btn btn-danger" type="button">Alles löschen</button>
+                </div>
+            </div>
+            <div class="card">
+                <div class="filter-tabs">
+                    <button id="tab-CUR" class="filter-tab active-CUR" type="button">Aktueller Topf</button>
+                    <button id="tab-KC" class="filter-tab" type="button">K + C</button>
+                    <button id="tab-ALL" class="filter-tab" type="button">Alle (0)</button>
+                </div>
+                <div id="history-list" class="history-list">
+                    <div class="history-empty">Noch keine Coups gespeichert.</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Bestätigungs-Modal: Alles löschen -->
+    <div id="reset-modal" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-title">Alles löschen?</div>
+            <div class="modal-text">Alle gespeicherten Würfe, Tilt-Daten sowie alle RR-Offset-Kalibrierungen (werden auf Fach 0 / AUS zurückgesetzt) über alle Kombinationen werden dauerhaft entfernt.</div>
+            <div class="modal-btns">
+                <button id="modal-cancel" class="modal-btn modal-cancel" type="button">Abbrechen</button>
+                <button id="modal-confirm" class="modal-btn modal-confirm" type="button">Löschen</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bestätigungs-Modal: Demo überschreibt echte Tilt-Daten -->
+    <div id="demo-modal" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-title">Echte Daten überschreiben?</div>
+            <div id="demo-modal-text" class="modal-text">Im aktuellen Tilt-Topf sind bereits Würfe gespeichert. Demo-Daten laden?</div>
+            <div class="modal-btns">
+                <button id="demo-cancel" class="modal-btn modal-cancel" type="button">Abbrechen</button>
+                <button id="demo-confirm" class="modal-btn modal-confirm-warn" type="button">Überschreiben</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            "use strict";
+
+            // =========================================================================
+            // 1. KONSTANTEN & KESSEL-GEOMETRIE
+            // =========================================================================
+            const WHEEL_CW = [
+                0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10,
+                5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26
+            ];
+
+            const RED_NUMBERS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+
+            const STORAGE_KEY = "roulette_kessel_analyse_v12_2";
+            const LEGACY_STORAGE_KEYS = [
+                "roulette_kessel_analyse_v12_1",
+                "roulette_kessel_analyse_v12",
+                "roulette_kessel_analyse_v11",
+                "roulette_kessel_analyse_v10"
+            ];
+
+            const RANDOM_BASELINE_9_37 = 9 / 37;
+            const MIN_BACKTEST_FOR_WINNER = 5;
+
+            const CHI2_CRIT = {
+                8:  { df: 7,  p05: 14.07, p01: 18.48, minSample: 24 },
+                12: { df: 11, p05: 19.68, p01: 24.73, minSample: 36 }
+            };
+
+            const SPEED_LABELS = {
+                slow: { short: "L", name: "Langsam" },
+                mid:  { short: "M", name: "Mittel" },
+                fast: { short: "S", name: "Schnell" }
+            };
+
+            const METHODS = [
+                { id: "Median",     mode: "4",  resLabel: "4 Sekt. (~9,25 F.)", shortRes: "4 Sekt.*" },
+                { id: "Modus",      mode: "4",  resLabel: "4 Sekt. (~9,25 F.)", shortRes: "4 Sekt.*" },
+                { id: "Mittelwert", mode: "4",  resLabel: "4 Sekt. (~9,25 F.)", shortRes: "4 Sekt.*" },
+                { id: "Zirkulär",   mode: "37", resLabel: "37 Fächer",          shortRes: "37 Fäch." },
+                { id: "Bayes",      mode: "4",  resLabel: "4 Sekt. (~9,25 F.)", shortRes: "4 Sekt.*" },
+                { id: "KDE",        mode: "37", resLabel: "37 Fächer",          shortRes: "37 Fäch." },
+                { id: "Chi²-Test",  mode: "4",  resLabel: "4 Sekt. (~9,25 F.)", shortRes: "4 Sekt.*" },
+                { id: "EWMA",       mode: "37", resLabel: "37 Fächer",          shortRes: "37 Fäch." }
+            ];
+
+            const TIE_ORDER = ["Bayes", "Zirkulär", "KDE", "EWMA", "Median", "Modus", "Chi²-Test", "Mittelwert"];
+
+            const VALID_TILT_KEY_NEW_RE = /^K[12]_C[1-5]_[LR]_(slow|mid|fast)_(8|12)$/;
+            const VALID_TILT_KEY_LEGACY_RE = /^K[12]_C[1-5]_[LR]_(8|12)$/;
+
+            let coupSeq = 0;
+            let lastTapTs = 0;
+
+            // =========================================================================
+            // 2. ZENTRALER ANWENDUNGSZUSTAND (ENTKOPPELTE MODI & GEFÜHRTER WORKFLOW)
+            // =========================================================================
+            const state = {
+                appMode: "CORR",          // 'CORR' | 'TILT'
+                kessel: "K1",             // 'K1' | 'K2'
+                croupier: "C1",           // 'C1'..'C5'
+
+                // Entkoppelte Richtung & Geschwindigkeit für Korrelation (KN3 ↔ ZF)
+                corrDirection: "L",       // 'L' | 'R'
+                corrSpeed: "mid",         // 'slow' | 'mid' | 'fast'
+                corrAutoSwitch: true,     // Schaltbarer Auto-Switch L↔R im Korrelations-Modus
+
+                // Entkoppelte Richtung & Geschwindigkeit für Tilt-Detektor
+                tiltDirection: "L",       // 'L' | 'R'
+                tiltSpeed: "mid",         // 'slow' | 'mid' | 'fast'
+                tiltAutoSwitch: true,     // Schaltbarer Auto-Switch L↔R im Tilt-Modus
+
+                step: "KN3",              // 'KN3' | 'SPEED' | 'WAIT_TILT' | 'ZF'
+                selectedKN3: null,
+                pendingTiltDiamond: null, // { idx, dc, speed, dir, key }
+                lockedDir: null,          // Fixierte Wurfrichtung während eines laufenden Coups
+                historyFilter: "CUR",     // 'CUR' | 'KC' | 'ALL'
+                visAVisEnabled: false,
+                coups: [],
+                diamondCount: 8,
+                rrOffsets: {},
+                tiltData: {},
+                tiltUndoStack: []
+            };
+
+            let toastTimer = null;
+
+            function isGuidedCoupActive() {
+                return state.selectedKN3 !== null && (state.step === "SPEED" || state.step === "WAIT_TILT" || state.step === "ZF");
+            }
+
+            function getActiveDir() {
+                return state.appMode === "CORR" ? state.corrDirection : state.tiltDirection;
+            }
+
+            function setActiveDir(dir) {
+                if (state.appMode === "CORR") state.corrDirection = dir;
+                else state.tiltDirection = dir;
+            }
+
+            function getRROffsetKey(k, dir) {
+                return k + "_" + dir;
+            }
+
+            function getRROffset(k, dir) {
+                const key = getRROffsetKey(k, dir);
+                if (!state.rrOffsets[key] || typeof state.rrOffsets[key] !== "object") {
+                    state.rrOffsets[key] = { active: false, steps: 0 };
+                }
+                return state.rrOffsets[key];
+            }
+
+            function computeRRPocket(k, dir, diamondIdx, dc) {
+                const off = getRROffset(k, dir);
+                const dirSign = dir === "R" ? 1 : -1;
+                const diamondPocketOffset = Math.round((diamondIdx / dc) * 37);
+                const totalStepsFromZero = off.steps + diamondPocketOffset;
+                const wheelIdx = (dirSign * totalStepsFromZero % 37 + 37) % 37;
+                return {
+                    wheelIdx: wheelIdx,
+                    pocket: WHEEL_CW[wheelIdx],
+                    dirSign: dirSign,
+                    dirCode: dir === "R" ? "UZS" : "GUZS",
+                    anchorPocket: WHEEL_CW[(dirSign * off.steps % 37 + 37) % 37],
+                    diamondPocketOffset: diamondPocketOffset,
+                    steps: off.steps
+                };
+            }
+
+            function getTiltKey(k, c, dir, speed, dc) {
+                return k + "_" + c + "_" + dir + "_" + speed + "_" + dc;
+            }
+
+            function getTiltArray(k, c, dir, speed, dc) {
+                const key = getTiltKey(k, c, dir, speed, dc);
+                if (!Array.isArray(state.tiltData[key]) || state.tiltData[key].length !== dc) {
+                    state.tiltData[key] = new Array(dc).fill(0);
+                }
+                return state.tiltData[key];
+            }
+
+            function formatLocalTimeFromISO(isoStr, fallback) {
+                if (typeof isoStr === "string" && isoStr.length >= 10) {
+                    const d = new Date(isoStr);
+                    if (!Number.isNaN(d.getTime())) {
+                        return d.toLocaleTimeString("de-DE", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            second: "2-digit"
+                        });
+                    }
+                }
+                return typeof fallback === "string" ? fallback : "";
+            }
+
+            function getCoupSignature(c) {
+                return [c.k, c.c, c.dir, c.speed, c.kn3, c.zf, c.isoTime || c.time || ""].join("|");
+            }
+
+            function compareCoupsDesc(a, b) {
+                const tA = a.isoTime ? Date.parse(a.isoTime) : NaN;
+                const tB = b.isoTime ? Date.parse(b.isoTime) : NaN;
+                if (!Number.isNaN(tA) && !Number.isNaN(tB) && tA !== tB) {
+                    return tB - tA;
+                }
+                const sA = typeof a.seq === "number" ? a.seq : -1;
+                const sB = typeof b.seq === "number" ? b.seq : -1;
+                if (sA !== sB) return sB - sA;
+                return String(b.id).localeCompare(String(a.id), undefined, { numeric: true });
+            }
+
+            function sector4CenterDiff(sectorDelta) {
+                return Math.round((sectorDelta * 37) / 4) % 37;
+            }
+
+            // =========================================================================
+            // 3. VALIDIERUNG, MIGRATION, DETERMINISTISCHER MERGE-IMPORT & SPEICHERN
+            // =========================================================================
+            function sanitizeTiltData(rawTiltData) {
+                const clean = {};
+                let droppedCount = 0;
+                if (!rawTiltData || typeof rawTiltData !== "object" || Array.isArray(rawTiltData)) {
+                    return { clean: clean, droppedCount: droppedCount };
+                }
+                Object.keys(rawTiltData).forEach(function (key) {
+                    const isNew = VALID_TILT_KEY_NEW_RE.test(key);
+                    const isLegacy = VALID_TILT_KEY_LEGACY_RE.test(key);
+                    if (!isNew && !isLegacy) {
+                        droppedCount++;
+                        return;
+                    }
+                    const parts = key.split("_");
+                    const dc = parseInt(parts[parts.length - 1], 10);
+                    const arr = rawTiltData[key];
+                    if (!Array.isArray(arr) || arr.length !== dc) {
+                        droppedCount++;
+                        return;
+                    }
+                    const targetKey = isNew ? key : getTiltKey(parts[0], parts[1], parts[2], "mid", dc);
+                    const sanitizedArr = arr.map(function (v) {
+                        const num = Number(v);
+                        return Number.isFinite(num) ? Math.max(0, Math.floor(num)) : 0;
+                    });
+                    if (Array.isArray(clean[targetKey])) {
+                        clean[targetKey] = clean[targetKey].map(function (v, idx) { return v + sanitizedArr[idx]; });
+                    } else {
+                        clean[targetKey] = sanitizedArr;
+                    }
+                });
+                return { clean: clean, droppedCount: droppedCount };
+            }
+
+            function sanitizeCoups(rawCoups) {
+                const valid = [];
+                let invalidCount = 0;
+                if (!Array.isArray(rawCoups)) return { valid: valid, invalidCount: invalidCount };
+
+                for (let i = 0; i < rawCoups.length; i++) {
+                    const c = rawCoups[i];
+                    if (!c || typeof c !== "object") { invalidCount++; continue; }
+                    if (c.k !== "K1" && c.k !== "K2") { invalidCount++; continue; }
+                    if (["C1", "C2", "C3", "C4", "C5"].indexOf(c.c) < 0) { invalidCount++; continue; }
+                    if (c.dir !== "L" && c.dir !== "R") { invalidCount++; continue; }
+                    if (!SPEED_LABELS[c.speed]) { invalidCount++; continue; }
+                    if (WHEEL_CW.indexOf(c.kn3) < 0 || WHEEL_CW.indexOf(c.zf) < 0) { invalidCount++; continue; }
+
+                    const calc = calculateDelta(c.kn3, c.zf, c.dir);
+                    const isoTime = typeof c.isoTime === "string" ? c.isoTime : (typeof c.timestamp === "string" ? c.timestamp : "");
+                    const displayTime = formatLocalTimeFromISO(isoTime, c.time);
+                    const seqVal = (typeof c.seq === "number" && Number.isFinite(c.seq)) ? c.seq : (rawCoups.length - i);
+                    if (seqVal > coupSeq) coupSeq = seqVal;
+
+                    let linkedTilt = null;
+                    if (c.linkedTilt && typeof c.linkedTilt === "object") {
+                        const lIdx = Number(c.linkedTilt.idx);
+                        const lDc = Number(c.linkedTilt.dc);
+                        const lSp = SPEED_LABELS[c.linkedTilt.speed] ? c.linkedTilt.speed : c.speed;
+                        if (Number.isInteger(lIdx) && lIdx >= 0 && (lDc === 8 || lDc === 12) && lIdx < lDc) {
+                            linkedTilt = { idx: lIdx, dc: lDc, speed: lSp };
+                        }
+                    }
+
+                    valid.push({
+                        id: (typeof c.id === "string" && c.id.length > 0) ? c.id : (Date.now() + "_" + (++coupSeq)),
+                        seq: seqVal,
+                        k: c.k,
+                        c: c.c,
+                        dir: c.dir,
+                        speed: c.speed,
+                        kn3: c.kn3,
+                        zf: c.zf,
+                        diff: calc.diff,
+                        delta: calc.delta,
+                        linkedTilt: linkedTilt,
+                        isoTime: isoTime,
+                        time: displayTime
+                    });
+                }
+                return { valid: valid, invalidCount: invalidCount };
+            }
+
+            function validateTiltUndoStack(rawStack) {
+                if (!Array.isArray(rawStack)) return [];
+                const simCounts = {};
+                Object.keys(state.tiltData).forEach(function (k) {
+                    simCounts[k] = state.tiltData[k].slice();
+                });
+
+                const validEntries = [];
+                for (let i = rawStack.length - 1; i >= 0; i--) {
+                    const entry = rawStack[i];
+                    if (!entry || typeof entry.key !== "string") continue;
+                    const isNew = VALID_TILT_KEY_NEW_RE.test(entry.key);
+                    const isLegacy = VALID_TILT_KEY_LEGACY_RE.test(entry.key);
+                    if (!isNew && !isLegacy) continue;
+                    const parts = entry.key.split("_");
+                    const dc = parseInt(parts[parts.length - 1], 10);
+                    const mappedKey = isNew ? entry.key : getTiltKey(parts[0], parts[1], parts[2], "mid", dc);
+                    if (!Number.isInteger(entry.idx) || entry.idx < 0 || entry.idx >= dc) continue;
+                    if (entry.dir !== "L" && entry.dir !== "R") continue;
+                    if (simCounts[mappedKey] && simCounts[mappedKey][entry.idx] > 0) {
+                        simCounts[mappedKey][entry.idx]--;
+                        validEntries.unshift({ key: mappedKey, idx: entry.idx, dir: entry.dir });
+                    }
+                }
+                return validEntries;
+            }
+
+            function applyParsedPayload(parsed, options) {
+                if (!parsed || typeof parsed !== "object") return { ok: false, invalidCoups: 0, mergedCoups: 0, skippedDuplicates: 0 };
+                const isMerge = Boolean(options && options.merge);
+
+                let invalidCoups = 0;
+                let mergedCoups = 0;
+                let skippedDuplicates = 0;
+
+                if (Array.isArray(parsed.coups)) {
+                    const res = sanitizeCoups(parsed.coups);
+                    invalidCoups = res.invalidCount;
+                    if (isMerge) {
+                        const existingIds = new Set(state.coups.map(function (c) { return c.id; }));
+                        const existingSigs = new Set(state.coups.map(getCoupSignature));
+                        res.valid.forEach(function (c) {
+                            const sig = getCoupSignature(c);
+                            if (existingIds.has(c.id) || existingSigs.has(sig)) {
+                                skippedDuplicates++;
+                                return;
+                            }
+                            existingIds.add(c.id);
+                            existingSigs.add(sig);
+                            state.coups.push(c);
+                            mergedCoups++;
+                        });
+                        state.coups.sort(compareCoupsDesc);
+                    } else {
+                        state.coups = res.valid.sort(compareCoupsDesc);
+                        mergedCoups = state.coups.length;
+                    }
+                }
+
+                const meta = parsed.metadata && typeof parsed.metadata === "object" ? parsed.metadata : {};
+
+                if (!isMerge) {
+                    if (parsed.kessel === "K1" || parsed.kessel === "K2") state.kessel = parsed.kessel;
+                    if (["C1", "C2", "C3", "C4", "C5"].indexOf(parsed.croupier) >= 0) state.croupier = parsed.croupier;
+
+                    const cDir = parsed.corrDirection || parsed.direction;
+                    const tDir = parsed.tiltDirection || parsed.direction;
+                    if (cDir === "L" || cDir === "R") state.corrDirection = cDir;
+                    if (tDir === "L" || tDir === "R") state.tiltDirection = tDir;
+
+                    const cSp = parsed.corrSpeed || parsed.speed;
+                    const tSp = parsed.tiltSpeed || parsed.speed;
+                    if (SPEED_LABELS[cSp]) state.corrSpeed = cSp;
+                    if (SPEED_LABELS[tSp]) state.tiltSpeed = tSp;
+
+                    if (typeof parsed.corrAutoSwitch === "boolean") state.corrAutoSwitch = parsed.corrAutoSwitch;
+                    if (typeof parsed.tiltAutoSwitch === "boolean") state.tiltAutoSwitch = parsed.tiltAutoSwitch;
+
+                    const visVal = typeof parsed.visAVisEnabled === "boolean" ? parsed.visAVisEnabled : meta.visAVisEnabled;
+                    if (typeof visVal === "boolean") state.visAVisEnabled = visVal;
+
+                    const dcVal = (parsed.diamondCount === 8 || parsed.diamondCount === 12) ? parsed.diamondCount : meta.diamondCount;
+                    if (dcVal === 8 || dcVal === 12) state.diamondCount = dcVal;
+                }
+
+                const rawOffsets = parsed.rrOffsets || meta.rrOffsets;
+                if (rawOffsets && typeof rawOffsets === "object" && !Array.isArray(rawOffsets)) {
+                    Object.keys(rawOffsets).forEach(function (ok) {
+                        if (!/^K[12]_[LR]$/.test(ok)) return;
+                        const item = rawOffsets[ok];
+                        if (!item || typeof item !== "object") return;
+                        state.rrOffsets[ok] = {
+                            active: Boolean(item.active),
+                            steps: (typeof item.steps === "number" && Number.isFinite(item.steps))
+                                ? ((Math.round(item.steps) % 37) + 37) % 37
+                                : 0
+                        };
+                    });
+                } else {
+                    const legacyAct = typeof parsed.rrOffsetActive === "boolean" ? parsed.rrOffsetActive : meta.rrOffsetActive;
+                    const legacySteps = typeof parsed.rrOffsetSteps === "number" ? parsed.rrOffsetSteps : meta.rrOffsetSteps;
+                    if (typeof legacyAct === "boolean" || typeof legacySteps === "number") {
+                        const off = getRROffset(state.kessel, state.tiltDirection);
+                        if (typeof legacyAct === "boolean") off.active = legacyAct;
+                        if (typeof legacySteps === "number" && Number.isFinite(legacySteps)) {
+                            off.steps = ((Math.round(legacySteps) % 37) + 37) % 37;
+                        }
+                    }
+                }
+
+                if (parsed.tiltData) {
+                    const tRes = sanitizeTiltData(parsed.tiltData);
+                    if (isMerge) {
+                        Object.keys(tRes.clean).forEach(function (tk) {
+                            const incoming = tRes.clean[tk];
+                            if (!Array.isArray(state.tiltData[tk]) || state.tiltData[tk].length !== incoming.length) {
+                                state.tiltData[tk] = incoming;
+                            } else {
+                                state.tiltData[tk] = state.tiltData[tk].map(function (v, idx) {
+                                    return Math.max(v, incoming[idx]);
+                                });
+                            }
+                        });
+                    } else {
+                        state.tiltData = tRes.clean;
+                    }
+                }
+
+                state.tiltUndoStack = validateTiltUndoStack(isMerge ? state.tiltUndoStack : parsed.tiltUndoStack);
+                return { ok: true, invalidCoups: invalidCoups, mergedCoups: mergedCoups, skippedDuplicates: skippedDuplicates };
+            }
+
+            function loadState() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw) {
+                        const res = applyParsedPayload(JSON.parse(raw), { merge: false });
+                        if (res.invalidCoups > 0) {
+                            showToast("Hinweis: " + res.invalidCoups + " korrupte Einträge übersprungen");
+                        }
+                        return;
+                    }
+                    for (let i = 0; i < LEGACY_STORAGE_KEYS.length; i++) {
+                        const legacyKey = LEGACY_STORAGE_KEYS[i];
+                        const legacyRaw = localStorage.getItem(legacyKey);
+                        if (legacyRaw) {
+                            const parsed = JSON.parse(legacyRaw);
+                            const res = applyParsedPayload(parsed, { merge: false });
+                            if (res.ok) {
+                                saveState();
+                                const ver = legacyKey.replace("roulette_kessel_analyse_", "").replace("_", ".");
+                                showToast("Daten aus " + ver + " nach v12.2 migriert");
+                            }
+                            return;
+                        }
+                    }
+                } catch (err) {
+                    console.error("Fehler beim Laden aus localStorage (v12.2):", err);
+                    showToast("Hinweis: Gespeicherte Daten konnten nicht geladen werden.");
+                }
+            }
+
+            function saveState() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                        kessel: state.kessel,
+                        croupier: state.croupier,
+                        corrDirection: state.corrDirection,
+                        corrSpeed: state.corrSpeed,
+                        corrAutoSwitch: state.corrAutoSwitch,
+                        tiltDirection: state.tiltDirection,
+                        tiltSpeed: state.tiltSpeed,
+                        tiltAutoSwitch: state.tiltAutoSwitch,
+                        visAVisEnabled: state.visAVisEnabled,
+                        diamondCount: state.diamondCount,
+                        rrOffsets: state.rrOffsets,
+                        tiltData: state.tiltData,
+                        tiltUndoStack: state.tiltUndoStack,
+                        coups: state.coups
+                    }));
+                } catch (err) {
+                    console.error("Fehler beim Speichern in localStorage (v12.2):", err);
+                    const isQuota = err && (err.name === "QuotaExceededError" || err.code === 22);
+                    showToast(isQuota
+                        ? "Speicher voll! Bitte CSV/JSON exportieren und alte Daten löschen."
+                        : "Speicherfehler (localStorage nicht verfügbar)."
+                    );
+                }
+            }
+
+            // =========================================================================
+            // 4. HILFSFUNKTIONEN & ZIRKULÄRE GEOMETRIE
+            // =========================================================================
+            function getPocketFill(num) {
+                if (num === 0) return "#059669";
+                return RED_NUMBERS.has(num) ? "#dc2626" : "#18181b";
+            }
+
+            function getNumPillClass(num) {
+                if (num === 0) return "num-green";
+                return RED_NUMBERS.has(num) ? "num-red" : "num-black";
+            }
+
+            function showToast(msg) {
+                const el = document.getElementById("toast");
+                el.textContent = msg;
+                el.classList.add("show");
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(function () {
+                    el.classList.remove("show");
+                }, 2800);
+            }
+
+            function calculateDelta(kn3, zf, dir) {
+                const kn3Idx = WHEEL_CW.indexOf(kn3);
+                const zfIdx = WHEEL_CW.indexOf(zf);
+                const dirSign = dir === "R" ? 1 : -1;
+                const diff = dirSign === 1
+                    ? (zfIdx - kn3Idx + 37) % 37
+                    : (kn3Idx - zfIdx + 37) % 37;
+                const delta = Math.round(diff / (37 / 4)) % 4;
+                return { diff: diff, delta: delta };
+            }
+
+            function pocketFromDiff(kn3, dir, diff) {
+                const kn3Idx = WHEEL_CW.indexOf(kn3);
+                const dirSign = dir === "R" ? 1 : -1;
+                return WHEEL_CW[(kn3Idx + dirSign * diff + 37 * 4) % 37];
+            }
+
+            function circularDist37(a, b) {
+                const d = Math.abs(a - b) % 37;
+                return Math.min(d, 37 - d);
+            }
+
+            function computeRayleighTest(diffs) {
+                const n = Array.isArray(diffs) ? diffs.length : 0;
+                if (n < 3) {
+                    return { ready: false, n: n, rBar: 0, z: 0, p: 1, significant: false, zeroVariance: false };
+                }
+                const firstVal = diffs[0];
+                let allSame = true;
+                const factor = (2 * Math.PI) / 37;
+                let sumCos = 0, sumSin = 0;
+                for (let i = 0; i < n; i++) {
+                    if (diffs[i] !== firstVal) allSame = false;
+                    const theta = diffs[i] * factor;
+                    sumCos += Math.cos(theta);
+                    sumSin += Math.sin(theta);
+                }
+                const rBar = Math.hypot(sumCos, sumSin) / n;
+                const z = n * rBar * rBar;
+                const base = Math.exp(-z);
+                const correction = 1 + (2 * z - z * z) / (4 * n) - (24 * z - 132 * z * z + 76 * z * z * z - 9 * z * z * z * z) / (288 * n * n);
+                const p = Math.min(1, Math.max(0, base * correction));
+                return {
+                    ready: true,
+                    n: n,
+                    rBar: rBar,
+                    z: z,
+                    p: p,
+                    significant: p < 0.05 && !allSame,
+                    zeroVariance: allSame
+                };
+            }
+
+            // =========================================================================
+            // 5. DATEN-EXPORT & DETERMINISTISCHER MERGE-IMPORT
+            // =========================================================================
+            function csvEscape(val) {
+                const str = String(val === null || val === undefined ? "" : val);
+                if (/[",\r\n]/.test(str)) {
+                    return '"' + str.replace(/"/g, '""') + '"';
+                }
+                return str;
+            }
+
+            function downloadFile(content, filename, mimeType) {
+                try {
+                    const blob = new Blob([content], { type: mimeType });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+                } catch (err) {
+                    console.error("Export-Fehler:", err);
+                    showToast("Export fehlgeschlagen");
+                }
+            }
+
+            function exportJSON() {
+                const currentEval = evaluateAllMethods(state.kessel, state.croupier, state.corrDirection, state.corrSpeed);
+                const activeTilt = computeTiltStats(state.kessel, state.croupier, state.tiltDirection, state.tiltSpeed, state.diamondCount);
+                const payload = {
+                    app: "Roulette Kessel-Analyse v12.2",
+                    exportedAt: new Date().toISOString(),
+                    metadata: {
+                        diamondCount: state.diamondCount,
+                        corrAutoSwitch: state.corrAutoSwitch,
+                        tiltAutoSwitch: state.tiltAutoSwitch,
+                        rrOffsets: state.rrOffsets,
+                        visAVisEnabled: state.visAVisEnabled,
+                        tieOrder: TIE_ORDER,
+                        randomBaseline9_37: Number((RANDOM_BASELINE_9_37 * 100).toFixed(2))
+                    },
+                    activeBuckets: {
+                        corr: {
+                            bucket: state.kessel + "_" + state.croupier + "_" + state.corrDirection + "_" + state.corrSpeed,
+                            count: currentEval.count,
+                            evaluated: currentEval.evaluated,
+                            zeroVariance: currentEval.zeroVariance,
+                            rayleigh: currentEval.rayleigh,
+                            ranking: currentEval.ranking
+                        },
+                        tilt: {
+                            bucket: state.kessel + "_" + state.croupier + "_" + state.tiltDirection + "_" + state.tiltSpeed + "_" + state.diamondCount,
+                            n: activeTilt.n,
+                            chi2: Number(activeTilt.chi2.toFixed(4)),
+                            maxIdx: activeTilt.maxIdx,
+                            sigLevel: activeTilt.sigLevel,
+                            isSignificant: activeTilt.isSignificant
+                        }
+                    },
+                    coupsCount: state.coups.length,
+                    coups: state.coups,
+                    tiltData: state.tiltData
+                };
+                const stamp = new Date().toISOString().slice(0, 10);
+                downloadFile(JSON.stringify(payload, null, 2), "roulette-analyse-v12_2-" + stamp + ".json", "application/json");
+                showToast("JSON exportiert (" + state.coups.length + " Coups)");
+            }
+
+            function handleImportJSON(file) {
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = function (ev) {
+                    try {
+                        const parsed = JSON.parse(String(ev.target.result || ""));
+                        if (!parsed || typeof parsed !== "object" || (!Array.isArray(parsed.coups) && !parsed.tiltData)) {
+                            showToast("Ungültige JSON-Backup-Datei.");
+                            return;
+                        }
+                        const res = applyParsedPayload(parsed, { merge: true });
+                        if (res.ok) {
+                            resetInputStep();
+                            saveState();
+                            renderAll();
+                            let msg = "Import: +" + res.mergedCoups + " neu";
+                            if (res.skippedDuplicates > 0) msg += ", " + res.skippedDuplicates + " Duplikate übersprungen";
+                            if (res.invalidCoups > 0) msg += ", " + res.invalidCoups + " fehlerhaft";
+                            showToast(msg);
+                        }
+                    } catch (err) {
+                        console.error("JSON-Import-Fehler:", err);
+                        showToast("JSON konnte nicht gelesen werden.");
+                    }
+                };
+                reader.onerror = function () {
+                    showToast("Datei-Lesefehler beim Import.");
+                };
+                reader.readAsText(file);
+            }
+
+            function exportCSV() {
+                const stamp = new Date().toISOString().slice(0, 10);
+                let exportedFiles = 0;
+
+                if (state.coups.length > 0) {
+                    const coupRows = [
+                        ["ID", "Seq", "Kessel", "Croupier", "Richtung", "Geschwindigkeit", "KN3", "ZF", "Diff_Faecher", "Delta_Sektor", "Linked_Tilt", "ISO_Zeit", "Lokalzeit"]
+                            .map(csvEscape).join(",")
+                    ];
+                    state.coups.forEach(function (c) {
+                        const ltStr = c.linkedTilt ? ("R" + (c.linkedTilt.idx + 1) + "/" + c.linkedTilt.dc + "R@" + c.linkedTilt.speed) : "";
+                        coupRows.push([
+                            c.id, c.seq || "", c.k, c.c, c.dir, c.speed, c.kn3, c.zf, c.diff, c.delta, ltStr, c.isoTime || "", c.time || ""
+                        ].map(csvEscape).join(","));
+                    });
+                    downloadFile(coupRows.join("\r\n"), "roulette-coups-v12_2-" + stamp + ".csv", "text/csv;charset=utf-8");
+                    exportedFiles++;
+                }
+
+                const tiltRows = [
+                    ["Kessel", "Croupier", "Richtung", "Geschwindigkeit", "Rauten_Anzahl", "Counts", "N", "Chi2", "Signifikant"]
+                        .map(csvEscape).join(",")
+                ];
+                Object.keys(state.tiltData).forEach(function (key) {
+                    const parts = key.split("_");
+                    if (parts.length !== 5) return;
+                    const dc = parseInt(parts[4], 10);
+                    const counts = state.tiltData[key];
+                    if (Array.isArray(counts) && (dc === 8 || dc === 12)) {
+                        const total = counts.reduce(function (a, b) { return a + b; }, 0);
+                        if (total > 0) {
+                            const stats = computeTiltStats(parts[0], parts[1], parts[2], parts[3], dc);
+                            tiltRows.push([
+                                parts[0], parts[1], parts[2], parts[3], dc, counts.join(";"), total, stats.chi2.toFixed(2), stats.isSignificant
+                            ].map(csvEscape).join(","));
+                        }
+                    }
+                });
+
+                if (tiltRows.length > 1) {
+                    setTimeout(function () {
+                        downloadFile(tiltRows.join("\r\n"), "roulette-tilt-v12_2-" + stamp + ".csv", "text/csv;charset=utf-8");
+                    }, exportedFiles > 0 ? 180 : 0);
+                    exportedFiles++;
+                }
+
+                if (exportedFiles === 0) {
+                    showToast("Keine Daten für CSV-Export vorhanden");
+                } else {
+                    showToast(exportedFiles === 2
+                        ? "CSV exportiert: coups & tilt (getrennt)"
+                        : "CSV exportiert (" + state.coups.length + " Coups)");
+                }
+            }
+
+            // =========================================================================
+            // 6. TILT-DETEKTOR: CHI-QUADRAT-TEST (INKL. GESCHWINDIGKEIT)
+            // =========================================================================
+            function computeTiltStats(k, c, dir, speed, dc) {
+                const counts = getTiltArray(k, c, dir, speed, dc);
+                const n = counts.reduce(function (a, b) { return a + b; }, 0);
+                const expected = n > 0 ? n / dc : 0;
+                let chi2 = 0;
+                let maxIdx = 0;
+                let maxVal = counts[0];
+
+                for (let i = 0; i < dc; i++) {
+                    if (expected > 0) {
+                        chi2 += Math.pow(counts[i] - expected, 2) / expected;
+                    }
+                    if (counts[i] > maxVal) {
+                        maxVal = counts[i];
+                        maxIdx = i;
+                    }
+                }
+
+                const relDev = counts.map(function (val) {
+                    return expected > 0 ? ((val - expected) / expected) * 100 : 0;
+                });
+
+                const crit = CHI2_CRIT[dc];
+                let sigLevel = "none";
+                let sigLabel = "Zu wenig Daten (" + n + "/" + crit.minSample + ")";
+
+                if (n >= crit.minSample) {
+                    if (chi2 >= crit.p01) {
+                        sigLevel = "high";
+                        sigLabel = "Signifikanter Tilt (p < 0,01)";
+                    } else if (chi2 >= crit.p05) {
+                        sigLevel = "med";
+                        sigLabel = "Tilt-Verdacht (p < 0,05)";
+                    } else {
+                        sigLevel = "low";
+                        sigLabel = "Gleichverteilung (kein Tilt)";
+                    }
+                }
+
+                return {
+                    dc: dc,
+                    counts: counts,
+                    n: n,
+                    minSample: crit.minSample,
+                    expected: expected,
+                    chi2: chi2,
+                    maxIdx: maxIdx,
+                    maxVal: maxVal,
+                    maxDev: relDev[maxIdx] || 0,
+                    relDev: relDev,
+                    sigLevel: sigLevel,
+                    sigLabel: sigLabel,
+                    isSignificant: sigLevel === "med" || sigLevel === "high"
+                };
+            }
+
+            function getActiveTiltForCorr() {
+                return computeTiltStats(state.kessel, state.croupier, state.corrDirection, state.corrSpeed, state.diamondCount);
+            }
+
+            // =========================================================================
+            // 7. DIE 8 PROGNOSEVERFAHREN (ZIRKULÄRE STATISTIK)
+            // =========================================================================
+            function calcCircularMean4(deltas) {
+                let sumCos = 0, sumSin = 0;
+                const factor = (2 * Math.PI) / 4;
+                for (let i = 0; i < deltas.length; i++) {
+                    const th = deltas[i] * factor;
+                    sumCos += Math.cos(th);
+                    sumSin += Math.sin(th);
+                }
+                if (Math.abs(sumCos) < 1e-9 && Math.abs(sumSin) < 1e-9) {
+                    return deltas[deltas.length - 1];
+                }
+                let angle = Math.atan2(sumSin, sumCos);
+                if (angle < 0) angle += 2 * Math.PI;
+                return Math.round((angle / (2 * Math.PI)) * 4) % 4;
+            }
+
+            function calcCircularMedian4(deltas) {
+                let bestS = 0, bestDist = Infinity;
+                for (let s = 0; s < 4; s++) {
+                    let totalDist = 0;
+                    for (let i = 0; i < deltas.length; i++) {
+                        const d = Math.abs(deltas[i] - s);
+                        totalDist += Math.min(d, 4 - d);
+                    }
+                    if (totalDist < bestDist) {
+                        bestDist = totalDist;
+                        bestS = s;
+                    }
+                }
+                return bestS;
+            }
+
+            function calcMode4(deltas) {
+                const counts = [0, 0, 0, 0];
+                for (let i = 0; i < deltas.length; i++) counts[deltas[i]]++;
+                let maxC = -1, mode = 0;
+                for (let i = deltas.length - 1; i >= 0; i--) {
+                    const v = deltas[i];
+                    if (counts[v] > maxC) { maxC = counts[v]; mode = v; }
+                }
+                return mode;
+            }
+
+            function calcBayes4(deltas) {
+                const alpha0 = 2.0;
+                const counts = [0, 0, 0, 0];
+                for (let i = 0; i < deltas.length; i++) counts[deltas[i]]++;
+                let bestK = 0, bestVal = -1;
+                for (let k = 0; k < 4; k++) {
+                    const post = (counts[k] + alpha0 * 0.25) / (deltas.length + alpha0);
+                    if (post > bestVal) { bestVal = post; bestK = k; }
+                }
+                return bestK;
+            }
+
+            function calcChi2Mode4(deltas) {
+                const counts = [0, 0, 0, 0];
+                for (let i = 0; i < deltas.length; i++) counts[deltas[i]]++;
+                const expected = deltas.length / 4;
+                let bestK = 0, bestScore = -1e9;
+                for (let k = 0; k < 4; k++) {
+                    const score = (counts[k] - expected) / Math.sqrt(Math.max(expected, 0.25));
+                    if (score > bestScore) { bestScore = score; bestK = k; }
+                }
+                return bestK;
+            }
+
+            function calcCircular37(diffs) {
+                let sumCos = 0, sumSin = 0;
+                const factor = (2 * Math.PI) / 37;
+                for (let i = 0; i < diffs.length; i++) {
+                    const theta = diffs[i] * factor;
+                    sumCos += Math.cos(theta);
+                    sumSin += Math.sin(theta);
+                }
+                let angle = Math.atan2(sumSin, sumCos);
+                if (angle < 0) angle += 2 * Math.PI;
+                return Math.round((angle / (2 * Math.PI)) * 37) % 37;
+            }
+
+            function calcKDE37(diffs) {
+                const kappa = 6.0;
+                const factor = (2 * Math.PI) / 37;
+                let bestD = 0, bestDensity = -1;
+                for (let d = 0; d < 37; d++) {
+                    const theta = d * factor;
+                    let dens = 0;
+                    for (let i = 0; i < diffs.length; i++) {
+                        dens += Math.exp(kappa * Math.cos(theta - diffs[i] * factor));
+                    }
+                    if (dens > bestDensity) {
+                        bestDensity = dens;
+                        bestD = d;
+                    }
+                }
+                return bestD;
+            }
+
+            function calcEWMA37(diffs) {
+                const alpha = 0.35;
+                const factor = (2 * Math.PI) / 37;
+                let vx = Math.cos(diffs[0] * factor);
+                let vy = Math.sin(diffs[0] * factor);
+                for (let i = 1; i < diffs.length; i++) {
+                    const th = diffs[i] * factor;
+                    vx = alpha * Math.cos(th) + (1 - alpha) * vx;
+                    vy = alpha * Math.sin(th) + (1 - alpha) * vy;
+                }
+                let angle = Math.atan2(vy, vx);
+                if (angle < 0) angle += 2 * Math.PI;
+                return Math.round((angle / (2 * Math.PI)) * 37) % 37;
+            }
+
+            function predictByMethod(methodId, deltas, diffs) {
+                switch (methodId) {
+                    case "Median":     return { mode: "4",  val: calcCircularMedian4(deltas) };
+                    case "Modus":      return { mode: "4",  val: calcMode4(deltas) };
+                    case "Mittelwert": return { mode: "4",  val: calcCircularMean4(deltas) };
+                    case "Bayes":      return { mode: "4",  val: calcBayes4(deltas) };
+                    case "Chi²-Test":  return { mode: "4",  val: calcChi2Mode4(deltas) };
+                    case "Zirkulär":   return { mode: "37", val: calcCircular37(diffs) };
+                    case "KDE":        return { mode: "37", val: calcKDE37(diffs) };
+                    case "EWMA":       return { mode: "37", val: calcEWMA37(diffs) };
+                    default:           return { mode: "4",  val: calcCircularMedian4(deltas) };
+                }
+            }
+
+            function getBucketCoups(k, c, dir, speed) {
+                return state.coups
+                    .filter(function (x) {
+                        return x.k === k && x.c === c && x.dir === dir && x.speed === speed;
+                    })
+                    .slice()
+                    .reverse();
+            }
+
+            function evaluateAllMethods(k, c, dir, speed) {
+                const bucket = getBucketCoups(k, c, dir, speed);
+                const deltas = bucket.map(function (x) { return x.delta; });
+                const diffs = bucket.map(function (x) { return x.diff; });
+                const count = bucket.length;
+                const rayleigh = computeRayleighTest(diffs);
+
+                if (count < 3) {
+                    return {
+                        ready: false, hasBacktest: false, evaluated: 0, count: count,
+                        best: null, ranking: [], rayleigh: rayleigh, zeroVariance: false
+                    };
+                }
+
+                const hits = {};
+                METHODS.forEach(function (m) { hits[m.id] = 0; });
+                let evaluated = 0;
+
+                for (let i = 3; i < count; i++) {
+                    const hDeltas = deltas.slice(0, i);
+                    const hDiffs = diffs.slice(0, i);
+                    const actualDiff = diffs[i];
+
+                    for (let mIdx = 0; mIdx < METHODS.length; mIdx++) {
+                        const m = METHODS[mIdx];
+                        const p = predictByMethod(m.id, hDeltas, hDiffs);
+                        const predCenterDiff = m.mode === "37" ? p.val : sector4CenterDiff(p.val);
+                        if (circularDist37(predCenterDiff, actualDiff) <= 4) {
+                            hits[m.id]++;
+                        }
+                    }
+                    evaluated++;
+                }
+
+                const hasBacktest = evaluated > 0;
+                const hasReliableWinner = evaluated >= MIN_BACKTEST_FOR_WINNER && !rayleigh.zeroVariance;
+                const ranking = METHODS.map(function (m) {
+                    const cur = predictByMethod(m.id, deltas, diffs);
+                    const rateFloat = hasBacktest ? (hits[m.id] / evaluated) : 0;
+                    const hitRate = hasBacktest ? Math.round(rateFloat * 100) : null;
+                    const isAboveBaseline = hasReliableWinner && rateFloat > RANDOM_BASELINE_9_37;
+                    return {
+                        id: m.id,
+                        mode: m.mode,
+                        resLabel: m.resLabel,
+                        shortRes: m.shortRes,
+                        prediction: cur.val,
+                        centerDiff: m.mode === "37" ? cur.val : sector4CenterDiff(cur.val),
+                        hits: hits[m.id],
+                        evaluated: evaluated,
+                        hitRate: hitRate,
+                        isAboveBaseline: isAboveBaseline
+                    };
+                });
+
+                if (hasBacktest) {
+                    ranking.sort(function (a, b) {
+                        if (b.hits !== a.hits) return b.hits - a.hits;
+                        return TIE_ORDER.indexOf(a.id) - TIE_ORDER.indexOf(b.id);
+                    });
+                }
+
+                return {
+                    ready: true,
+                    hasBacktest: hasBacktest,
+                    hasReliableWinner: hasReliableWinner,
+                    evaluated: evaluated,
+                    count: count,
+                    best: ranking[0],
+                    ranking: ranking,
+                    rayleigh: rayleigh,
+                    zeroVariance: rayleigh.zeroVariance
+                };
+            }
+
+            // =========================================================================
+            // 8. EXAKTER TABLEAU-OPTIMIERER (OHNE CUTOFF, MAX. 3 JETONS)
+            // =========================================================================
+            function buildTableauBets() {
+                const bets = [];
+                bets.push({ type: "cheval", label: "Ch 0/1", nums: [0, 1] });
+                bets.push({ type: "cheval", label: "Ch 0/2", nums: [0, 2] });
+                bets.push({ type: "cheval", label: "Ch 0/3", nums: [0, 3] });
+                for (let r = 0; r < 12; r++) {
+                    const b = r * 3;
+                    bets.push({ type: "cheval", label: "Ch " + (b + 1) + "/" + (b + 2), nums: [b + 1, b + 2] });
+                    bets.push({ type: "cheval", label: "Ch " + (b + 2) + "/" + (b + 3), nums: [b + 2, b + 3] });
+                    if (r < 11) {
+                        bets.push({ type: "cheval", label: "Ch " + (b + 1) + "/" + (b + 4), nums: [b + 1, b + 4] });
+                        bets.push({ type: "cheval", label: "Ch " + (b + 2) + "/" + (b + 5), nums: [b + 2, b + 5] });
+                        bets.push({ type: "cheval", label: "Ch " + (b + 3) + "/" + (b + 6), nums: [b + 3, b + 6] });
+                    }
+                }
+                bets.push({ type: "transversale", label: "Tr 0/1/2", nums: [0, 1, 2] });
+                bets.push({ type: "transversale", label: "Tr 0/2/3", nums: [0, 2, 3] });
+                for (let r = 0; r < 12; r++) {
+                    const b = r * 3;
+                    bets.push({ type: "transversale", label: "Tr " + (b + 1) + "-" + (b + 3), nums: [b + 1, b + 2, b + 3] });
+                }
+                bets.push({ type: "carre", label: "Carré 0-3", nums: [0, 1, 2, 3] });
+                for (let r = 0; r < 11; r++) {
+                    const b = r * 3;
+                    bets.push({
+                        type: "carre",
+                        label: "Carré " + (b + 1) + "/" + (b + 2) + "/" + (b + 4) + "/" + (b + 5),
+                        nums: [b + 1, b + 2, b + 4, b + 5]
+                    });
+                    bets.push({
+                        type: "carre",
+                        label: "Carré " + (b + 2) + "/" + (b + 3) + "/" + (b + 5) + "/" + (b + 6),
+                        nums: [b + 2, b + 3, b + 5, b + 6]
+                    });
+                }
+                for (let r = 0; r < 11; r++) {
+                    const b = r * 3;
+                    bets.push({
+                        type: "sixain",
+                        label: "TS " + (b + 1) + "-" + (b + 6),
+                        nums: [b + 1, b + 2, b + 3, b + 4, b + 5, b + 6]
+                    });
+                }
+                return bets;
+            }
+
+            const ALL_TABLEAU_BETS = buildTableauBets();
+
+            function getSectorNumbersAroundCenter(centerPocket) {
+                const centerIdx = WHEEL_CW.indexOf(centerPocket);
+                const nums = [];
+                for (let offset = -4; offset <= 4; offset++) {
+                    nums.push(WHEEL_CW[(centerIdx + offset + 37) % 37]);
+                }
+                return nums;
+            }
+
+            function comboCoversCenter(combo, requiredCenter) {
+                if (requiredCenter === null) return true;
+                for (let i = 0; i < combo.length; i++) {
+                    if (combo[i].nums.indexOf(requiredCenter) >= 0) return true;
+                }
+                return false;
+            }
+
+            function findBestBets(targetNumbers, requiredCenter, oppositeNumbers) {
+                const targetSet = new Set(targetNumbers);
+                const oppSet = new Set(oppositeNumbers || []);
+                const useTilt = oppSet.size > 0;
+
+                const candidates = ALL_TABLEAU_BETS.map(function (b) {
+                    let hitsMain = 0, hitsOpp = 0;
+                    for (let i = 0; i < b.nums.length; i++) {
+                        if (targetSet.has(b.nums[i])) hitsMain++;
+                        if (useTilt && oppSet.has(b.nums[i])) hitsOpp++;
+                    }
+                    const coversCenter = requiredCenter !== null && b.nums.indexOf(requiredCenter) >= 0;
+                    return {
+                        type: b.type,
+                        label: b.label,
+                        nums: b.nums,
+                        hitsMain: hitsMain,
+                        hitsOpp: hitsOpp,
+                        size: b.nums.length,
+                        coversCenter: coversCenter
+                    };
+                })
+                .filter(function (b) { return b.hitsMain > 0 || (useTilt && b.hitsOpp > 0); })
+                .sort(function (a, b) {
+                    return (b.coversCenter - a.coversCenter) || (b.hitsMain - a.hitsMain) || (b.hitsOpp - a.hitsOpp) || (a.size - b.size);
+                });
+
+                let best = { bets: [], hitsMain: -1, hitsOpp: 0, miss: 999, chips: 999, score: -1e9, swapped: false };
+
+                function evalCombo(combo) {
+                    if (!comboCoversCenter(combo, requiredCenter)) return;
+
+                    const union = new Set();
+                    for (let i = 0; i < combo.length; i++) {
+                        const arr = combo[i].nums;
+                        for (let j = 0; j < arr.length; j++) union.add(arr[j]);
+                    }
+                    let hitsMain = 0, hitsOpp = 0;
+                    union.forEach(function (n) {
+                        if (targetSet.has(n)) hitsMain++;
+                        if (useTilt && oppSet.has(n)) hitsOpp++;
+                    });
+                    const miss = Math.max(0, union.size - hitsMain - hitsOpp);
+                    const chips = combo.length;
+                    const score = hitsMain * 3.0 + (useTilt ? hitsOpp * 1.5 : 0) - miss * 1.2 - chips * 0.05;
+
+                    if (score > best.score) {
+                        best = {
+                            bets: combo.map(function (b) {
+                                return {
+                                    type: b.type,
+                                    label: b.label,
+                                    nums: b.nums,
+                                    isVisOnly: useTilt && b.hitsOpp > b.hitsMain
+                                };
+                            }),
+                            hitsMain: hitsMain,
+                            hitsOpp: hitsOpp,
+                            miss: miss,
+                            chips: chips,
+                            score: score,
+                            swapped: false
+                        };
+                    }
+                }
+
+                const len = candidates.length;
+                for (let i = 0; i < len; i++) {
+                    evalCombo([candidates[i]]);
+                    for (let j = i + 1; j < len; j++) {
+                        evalCombo([candidates[i], candidates[j]]);
+                        for (let k = j + 1; k < len; k++) {
+                            evalCombo([candidates[i], candidates[j], candidates[k]]);
+                        }
+                    }
+                }
+
+                if (useTilt && best.bets.length === 3) {
+                    const oppCandidates = ALL_TABLEAU_BETS.map(function (b) {
+                        let hitsMain = 0, hitsOpp = 0;
+                        for (let i = 0; i < b.nums.length; i++) {
+                            if (targetSet.has(b.nums[i])) hitsMain++;
+                            if (oppSet.has(b.nums[i])) hitsOpp++;
+                        }
+                        return { type: b.type, label: b.label, nums: b.nums, hitsMain: hitsMain, hitsOpp: hitsOpp, size: b.nums.length };
+                    })
+                    .filter(function (b) { return b.hitsOpp >= 2; })
+                    .sort(function (a, b) { return (b.hitsOpp - a.hitsOpp) || (b.hitsMain - a.hitsMain) || (a.size - b.size); });
+
+                    const baseCombo = best.bets.slice();
+                    let baseScore = best.score;
+                    for (let dropIdx = 0; dropIdx < 3; dropIdx++) {
+                        for (let cIdx = 0; cIdx < oppCandidates.length; cIdx++) {
+                            const cand = oppCandidates[cIdx];
+                            const trial = baseCombo.filter(function (_, idx) { return idx !== dropIdx; }).concat([cand]);
+                            if (!comboCoversCenter(trial, requiredCenter)) continue;
+
+                            const union = new Set();
+                            for (let t = 0; t < trial.length; t++) {
+                                for (let u = 0; u < trial[t].nums.length; u++) union.add(trial[t].nums[u]);
+                            }
+                            let hM = 0, hO = 0;
+                            union.forEach(function (n) {
+                                if (targetSet.has(n)) hM++;
+                                if (oppSet.has(n)) hO++;
+                            });
+                            if (hM < 2) continue;
+
+                            const miss = Math.max(0, union.size - hM - hO);
+                            const sc = hM * 3.0 + hO * 1.5 - miss * 1.2 - trial.length * 0.05;
+                            if (sc > baseScore) {
+                                baseScore = sc;
+                                best = {
+                                    bets: trial.map(function (b) {
+                                        return {
+                                            type: b.type,
+                                            label: b.label,
+                                            nums: b.nums,
+                                            isVisOnly: b === cand
+                                        };
+                                    }),
+                                    hitsMain: hM,
+                                    hitsOpp: hO,
+                                    miss: miss,
+                                    chips: trial.length,
+                                    score: sc,
+                                    swapped: true
+                                };
+                            }
+                        }
+                    }
+                }
+
+                best.bets = best.bets.slice(0, 3);
+                return best;
+            }
+
+            // =========================================================================
+            // 9. SVG-ROULETTE-RAD (MODUS 1)
+            // =========================================================================
+            function buildWheel() {
+                const svg = document.getElementById("roulette-svg");
+                const ns = "http://www.w3.org/2000/svg";
+                svg.setAttribute("viewBox", "-24 -24 408 408");
+                svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+                svg.innerHTML = "";
+
+                const cx = 180, cy = 180, rOuter = 172, rInner = 112, rText = 143;
+                const stepAngle = (2 * Math.PI) / 37;
+
+                const outerRing = document.createElementNS(ns, "circle");
+                outerRing.setAttribute("cx", cx);
+                outerRing.setAttribute("cy", cy);
+                outerRing.setAttribute("r", rOuter + 5);
+                outerRing.setAttribute("fill", "#0f172a");
+                outerRing.setAttribute("stroke", "rgba(255,255,255,0.16)");
+                outerRing.setAttribute("stroke-width", "2");
+                svg.appendChild(outerRing);
+
+                for (let idx = 0; idx < WHEEL_CW.length; idx++) {
+                    const num = WHEEL_CW[idx];
+                    const startAngle = -Math.PI / 2 + (idx - 0.5) * stepAngle;
+                    const endAngle = -Math.PI / 2 + (idx + 0.5) * stepAngle;
+                    const midAngle = (startAngle + endAngle) / 2;
+
+                    const x1o = cx + rOuter * Math.cos(startAngle);
+                    const y1o = cy + rOuter * Math.sin(startAngle);
+                    const x2o = cx + rOuter * Math.cos(endAngle);
+                    const y2o = cy + rOuter * Math.sin(endAngle);
+                    const x2i = cx + rInner * Math.cos(endAngle);
+                    const y2i = cy + rInner * Math.sin(endAngle);
+                    const x1i = cx + rInner * Math.cos(startAngle);
+                    const y1i = cy + rInner * Math.sin(startAngle);
+
+                    const d = "M " + x1o.toFixed(2) + " " + y1o.toFixed(2) +
+                              " A " + rOuter + " " + rOuter + " 0 0 1 " + x2o.toFixed(2) + " " + y2o.toFixed(2) +
+                              " L " + x2i.toFixed(2) + " " + y2i.toFixed(2) +
+                              " A " + rInner + " " + rInner + " 0 0 0 " + x1i.toFixed(2) + " " + y1i.toFixed(2) +
+                              " Z";
+
+                    const g = document.createElementNS(ns, "g");
+                    g.addEventListener("click", (function (n) {
+                        return function () { onPocketClick(n); };
+                    })(num));
+
+                    const path = document.createElementNS(ns, "path");
+                    path.setAttribute("d", d);
+                    path.setAttribute("fill", getPocketFill(num));
+                    path.setAttribute("stroke", "rgba(255,255,255,0.22)");
+                    path.setAttribute("stroke-width", "0.9");
+                    path.setAttribute("class", "wheel-slice");
+                    path.setAttribute("id", "slice-" + num);
+                    g.appendChild(path);
+
+                    const tx = cx + rText * Math.cos(midAngle);
+                    const ty = cy + rText * Math.sin(midAngle);
+                    const deg = (midAngle * 180) / Math.PI + 90;
+
+                    const text = document.createElementNS(ns, "text");
+                    text.setAttribute("x", tx.toFixed(2));
+                    text.setAttribute("y", ty.toFixed(2));
+                    text.setAttribute("fill", "#ffffff");
+                    text.setAttribute("font-size", "12.5");
+                    text.setAttribute("font-weight", "800");
+                    text.setAttribute("text-anchor", "middle");
+                    text.setAttribute("dominant-baseline", "central");
+                    text.setAttribute("transform", "rotate(" + deg.toFixed(2) + " " + tx.toFixed(2) + " " + ty.toFixed(2) + ")");
+                    text.style.pointerEvents = "none";
+                    text.textContent = String(num);
+                    g.appendChild(text);
+
+                    svg.appendChild(g);
+                }
+
+                const innerCircle = document.createElementNS(ns, "circle");
+                innerCircle.setAttribute("cx", cx);
+                innerCircle.setAttribute("cy", cy);
+                innerCircle.setAttribute("r", rInner - 2);
+                innerCircle.setAttribute("fill", "#111827");
+                innerCircle.setAttribute("stroke", "rgba(255,255,255,0.14)");
+                innerCircle.setAttribute("stroke-width", "1.5");
+                svg.appendChild(innerCircle);
+
+                const rrGroup = document.createElementNS(ns, "g");
+                rrGroup.setAttribute("id", "rr-hint-overlay");
+                rrGroup.style.pointerEvents = "none";
+                svg.appendChild(rrGroup);
+
+                const overlayGroup = document.createElementNS(ns, "g");
+                overlayGroup.setAttribute("id", "prediction-overlay");
+                overlayGroup.style.pointerEvents = "none";
+                svg.appendChild(overlayGroup);
+            }
+
+            function renderRRHint(tiltStats) {
+                const group = document.getElementById("rr-hint-overlay");
+                const pill = document.getElementById("center-rr-pill");
+                group.innerHTML = "";
+                const off = getRROffset(state.kessel, state.corrDirection);
+
+                if (!tiltStats || !tiltStats.isSignificant || !off.active) {
+                    pill.classList.remove("visible");
+                    return;
+                }
+
+                const rr = computeRRPocket(state.kessel, state.corrDirection, tiltStats.maxIdx, tiltStats.dc);
+                const ns = "http://www.w3.org/2000/svg";
+                const cx = 180, cy = 180, rMarker = 178;
+                const stepAngle = (2 * Math.PI) / 37;
+                const angleRad = -Math.PI / 2 + rr.wheelIdx * stepAngle;
+                const mx = cx + Math.cos(angleRad) * rMarker;
+                const my = cy + Math.sin(angleRad) * rMarker;
+
+                const dot = document.createElementNS(ns, "circle");
+                dot.setAttribute("cx", mx.toFixed(1));
+                dot.setAttribute("cy", my.toFixed(1));
+                dot.setAttribute("r", "11");
+                dot.setAttribute("fill", "#facc15");
+                dot.setAttribute("stroke", "#111827");
+                dot.setAttribute("stroke-width", "2");
+                group.appendChild(dot);
+
+                const titleEl = document.createElementNS(ns, "title");
+                titleEl.textContent = "RR: Fach " + rr.pocket + " (R" + (tiltStats.maxIdx + 1) + ", Anker 0+" + rr.steps + "F " + rr.dirCode + ")";
+                dot.appendChild(titleEl);
+
+                const txt = document.createElementNS(ns, "text");
+                txt.setAttribute("x", mx.toFixed(1));
+                txt.setAttribute("y", (my + 0.5).toFixed(1));
+                txt.setAttribute("text-anchor", "middle");
+                txt.setAttribute("dominant-baseline", "central");
+                txt.setAttribute("fill", "#111827");
+                txt.setAttribute("font-size", "8");
+                txt.setAttribute("font-weight", "900");
+                txt.textContent = "RR";
+                group.appendChild(txt);
+
+                pill.textContent = "RR: Fach " + rr.pocket + " (R" + (tiltStats.maxIdx + 1) + " · " + rr.dirCode + ")";
+                pill.classList.add("visible");
+            }
+
+            function renderOverlay(evalResult) {
+                const group = document.getElementById("prediction-overlay");
+                group.innerHTML = "";
+
+                const showOverlay = (state.step === "ZF" || state.step === "SPEED") && state.selectedKN3 !== null && evalResult.ready;
+                if (!showOverlay) return;
+
+                const best = evalResult.best;
+                const centerPocket = pocketFromDiff(state.selectedKN3, state.corrDirection, best.centerDiff);
+
+                const centerIdx = WHEEL_CW.indexOf(centerPocket);
+                const cx = 180, cy = 180, rOuter = 172, rInner = 112;
+                const stepAngle = (2 * Math.PI) / 37;
+                const centerAngle = -Math.PI / 2 + centerIdx * stepAngle;
+                const startAngle = centerAngle - 4.5 * stepAngle;
+                const endAngle = centerAngle + 4.5 * stepAngle;
+
+                const x1o = cx + rOuter * Math.cos(startAngle);
+                const y1o = cy + rOuter * Math.sin(startAngle);
+                const x2o = cx + rOuter * Math.cos(endAngle);
+                const y2o = cy + rOuter * Math.sin(endAngle);
+                const x2i = cx + rInner * Math.cos(endAngle);
+                const y2i = cy + rInner * Math.sin(endAngle);
+                const x1i = cx + rInner * Math.cos(startAngle);
+                const y1i = cy + rInner * Math.sin(startAngle);
+
+                const d = "M " + x1o.toFixed(2) + " " + y1o.toFixed(2) +
+                          " A " + rOuter + " " + rOuter + " 0 0 1 " + x2o.toFixed(2) + " " + y2o.toFixed(2) +
+                          " L " + x2i.toFixed(2) + " " + y2i.toFixed(2) +
+                          " A " + rInner + " " + rInner + " 0 0 0 " + x1i.toFixed(2) + " " + y1i.toFixed(2) +
+                          " Z";
+
+                const ns = "http://www.w3.org/2000/svg";
+                const path = document.createElementNS(ns, "path");
+                path.setAttribute("d", d);
+                const isSig = evalResult.rayleigh && evalResult.rayleigh.significant;
+                path.setAttribute("fill", isSig
+                    ? (best.mode === "37" ? "rgba(59, 130, 246, 0.34)" : "rgba(250, 204, 21, 0.36)")
+                    : "rgba(156, 163, 175, 0.24)");
+                path.setAttribute("stroke", isSig
+                    ? (best.mode === "37" ? "#60a5fa" : "#facc15")
+                    : "#9ca3af");
+                path.setAttribute("stroke-width", "2.2");
+                group.appendChild(path);
+
+                if (best.mode === "37") {
+                    const pStart = centerAngle - 0.5 * stepAngle;
+                    const pEnd = centerAngle + 0.5 * stepAngle;
+                    const px1o = cx + rOuter * Math.cos(pStart);
+                    const py1o = cy + rOuter * Math.sin(pStart);
+                    const px2o = cx + rOuter * Math.cos(pEnd);
+                    const py2o = cy + rOuter * Math.sin(pEnd);
+                    const px2i = cx + rInner * Math.cos(pEnd);
+                    const py2i = cy + rInner * Math.sin(pEnd);
+                    const px1i = cx + rInner * Math.cos(pStart);
+                    const py1i = cy + rInner * Math.sin(pStart);
+
+                    const pd = "M " + px1o.toFixed(2) + " " + py1o.toFixed(2) +
+                               " A " + rOuter + " " + rOuter + " 0 0 1 " + px2o.toFixed(2) + " " + py2o.toFixed(2) +
+                               " L " + px2i.toFixed(2) + " " + py2i.toFixed(2) +
+                               " A " + rInner + " " + rInner + " 0 0 0 " + px1i.toFixed(2) + " " + py1i.toFixed(2) +
+                               " Z";
+
+                    const cPath = document.createElementNS(ns, "path");
+                    cPath.setAttribute("d", pd);
+                    cPath.setAttribute("fill", isSig ? "rgba(250, 204, 21, 0.45)" : "rgba(250, 204, 21, 0.25)");
+                    cPath.setAttribute("stroke", "#facc15");
+                    cPath.setAttribute("stroke-width", "2.5");
+                    group.appendChild(cPath);
+                }
+            }
+
+            // =========================================================================
+            // 10. SVG-TILT-DETEKTOR (MODUS 2 - WURFRICHTUNGSTREU & GEFÜHRT)
+            // =========================================================================
+            function renderTiltWheelAndStats() {
+                const dc = state.diamondCount;
+                const sp = state.tiltSpeed;
+                const dir = state.tiltDirection;
+                const spShort = SPEED_LABELS[sp].short;
+                const stats = computeTiltStats(state.kessel, state.croupier, dir, sp, dc);
+                const off = getRROffset(state.kessel, dir);
+                const dirCode = dir === "R" ? "UZS" : "GUZS";
+                const signStr = dir === "R" ? "+" : "-";
+                const rrPreview = computeRRPocket(state.kessel, dir, stats.maxIdx, dc);
+
+                const banner = document.getElementById("guided-tilt-banner");
+                const isWaitingTilt = state.appMode === "TILT" && state.step === "WAIT_TILT" && state.selectedKN3 !== null;
+                banner.classList.toggle("is-hidden", !isWaitingTilt);
+                if (isWaitingTilt) {
+                    document.getElementById("guided-tilt-text").textContent =
+                        "KN3 " + state.selectedKN3 + " · " + dir + " · " + spShort + " → Raute klicken";
+                }
+
+                document.getElementById("btn-dc-8").className = "tilt-seg-btn" + (dc === 8 ? " active" : "");
+                document.getElementById("btn-dc-12").className = "tilt-seg-btn" + (dc === 12 ? " active" : "");
+                document.querySelectorAll("#tilt-speed-group .tilt-seg-btn").forEach(function (btn) {
+                    btn.className = "tilt-seg-btn" + (btn.getAttribute("data-ts") === sp ? " active" : "");
+                });
+                document.getElementById("btn-tilt-autoswitch").textContent = "L↔R: " + (state.tiltAutoSwitch ? "AN" : "AUS");
+                document.getElementById("btn-tilt-undo").disabled = state.tiltUndoStack.length === 0;
+
+                document.getElementById("offset-label").textContent = "RR-Anker 0° (" + state.kessel + "·" + dir + " · " + dirCode + "):";
+                const offsetToggleBtn = document.getElementById("btn-offset-toggle");
+                offsetToggleBtn.textContent = off.active ? "AN" : "AUS";
+                offsetToggleBtn.className = "offset-btn" + (off.active ? " active" : "");
+                document.getElementById("offset-val").textContent =
+                    "R" + (stats.maxIdx + 1) + "→Fach " + rrPreview.pocket + " (" + signStr + off.steps + "F " + dirCode + ")";
+
+                document.getElementById("tilt-stat-n").textContent = String(stats.n);
+                document.getElementById("tilt-stat-chi2").textContent = stats.chi2.toFixed(2);
+                document.getElementById("tilt-stat-hkr").textContent = stats.n > 0 ? ("R" + (stats.maxIdx + 1)) : "–";
+                document.getElementById("tilt-stat-dev").textContent = stats.n > 0 ? ((stats.maxDev >= 0 ? "+" : "") + Math.round(stats.maxDev) + "%") : "0%";
+
+                document.getElementById("tilt-sig-bucket").textContent = state.kessel + " · " + state.croupier + " · " + dir + " · " + spShort + " · " + dc + "R";
+                const sigPill = document.getElementById("tilt-sig-pill");
+                sigPill.textContent = stats.sigLabel;
+                sigPill.className = "sig-pill sig-" + stats.sigLevel;
+
+                const svg = document.getElementById("tilt-svg");
+                const cx = 180, cy = 180;
+                const rInner = 64, rDiamond = 92, rZero = 128, rMax = 168;
+
+                let html = "";
+                html += '<circle cx="' + cx + '" cy="' + cy + '" r="' + rMax + '" fill="#0f172a" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>';
+                html += '<circle cx="' + cx + '" cy="' + cy + '" r="148" fill="none" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3 4" stroke-width="1"/>';
+                html += '<circle cx="' + cx + '" cy="' + cy + '" r="' + rZero + '" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.4"/>';
+                html += '<circle cx="' + cx + '" cy="' + cy + '" r="' + rDiamond + '" fill="#1f2937" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>';
+                html += '<circle cx="' + cx + '" cy="' + cy + '" r="' + rInner + '" fill="#111827" stroke="rgba(250,204,21,0.4)" stroke-width="1.5"/>';
+
+                html += '<text x="' + cx + '" y="' + (cy - 10) + '" text-anchor="middle" fill="#9ca3af" font-size="9.5" font-weight="800">' + state.kessel + ' · ' + state.croupier + ' · ' + dir + ' · ' + spShort + '</text>';
+                html += '<text x="' + cx + '" y="' + (cy + 8) + '" text-anchor="middle" fill="#facc15" font-size="16" font-weight="900">' + (isWaitingTilt ? ("KN3 " + state.selectedKN3) : (stats.n > 0 ? ("R" + (stats.maxIdx + 1)) : (dc + " Rauten"))) + '</text>';
+                html += '<text x="' + cx + '" y="' + (cy + 24) + '" text-anchor="middle" fill="#9ca3af" font-size="10" font-weight="700">' + (isWaitingTilt ? "Raute wählen" : ("n = " + stats.n)) + '</text>';
+
+                for (let i = 0; i < dc; i++) {
+                    const angleDeg = (360 / dc) * i - 90;
+                    const angleRad = (angleDeg * Math.PI) / 180;
+                    const isHkr = stats.n > 0 && i === stats.maxIdx;
+
+                    const dev = Math.max(-100, Math.min(200, stats.relDev[i]));
+                    const barR = rZero + (dev / 200) * (rMax - rZero);
+                    const x1 = cx + Math.cos(angleRad) * rZero;
+                    const y1 = cy + Math.sin(angleRad) * rZero;
+                    const x2 = cx + Math.cos(angleRad) * barR;
+                    const y2 = cy + Math.sin(angleRad) * barR;
+
+                    if (stats.n > 0) {
+                        const barColor = isHkr ? "#facc15" : (dev >= 0 ? "#10b981" : "#ef4444");
+                        html += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="' + barColor + '" stroke-width="' + (dc === 8 ? 11 : 8) + '" stroke-linecap="round"/>';
+                    }
+
+                    const dx = cx + Math.cos(angleRad) * rDiamond;
+                    const dy = cy + Math.sin(angleRad) * rDiamond;
+                    const rHit = dc === 8 ? 20 : 16;
+                    const fill = isHkr ? "#facc15" : "#111827";
+                    const stroke = isWaitingTilt ? "#facc15" : (isHkr ? "#fef08a" : "rgba(255,255,255,0.45)");
+                    const txtColor = isHkr ? "#111827" : "#f9fafb";
+                    const subColor = isHkr ? "#374151" : "#9ca3af";
+
+                    html += '<g class="diamond-hit" data-didx="' + i + '">'
+                          + '<circle cx="' + dx.toFixed(1) + '" cy="' + dy.toFixed(1) + '" r="' + rHit + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (isWaitingTilt ? 2.6 : 2) + '"/>'
+                          + '<text x="' + dx.toFixed(1) + '" y="' + (dy - 2).toFixed(1) + '" text-anchor="middle" fill="' + txtColor + '" font-size="' + (dc === 8 ? 11 : 9.5) + '" font-weight="900">R' + (i + 1) + '</text>'
+                          + '<text x="' + dx.toFixed(1) + '" y="' + (dy + 10).toFixed(1) + '" text-anchor="middle" fill="' + subColor + '" font-size="' + (dc === 8 ? 9 : 8) + '" font-weight="800">' + stats.counts[i] + '</text>'
+                          + '</g>';
+                }
+
+                svg.innerHTML = html;
+
+                svg.querySelectorAll(".diamond-hit").forEach(function (node) {
+                    node.addEventListener("click", function () {
+                        const idx = parseInt(this.getAttribute("data-didx"), 10);
+                        const usedDir = state.tiltDirection;
+                        const usedSp = state.tiltSpeed;
+                        const key = getTiltKey(state.kessel, state.croupier, usedDir, usedSp, state.diamondCount);
+                        const arr = getTiltArray(state.kessel, state.croupier, usedDir, usedSp, state.diamondCount);
+                        arr[idx]++;
+                        state.tiltUndoStack.push({ key: key, idx: idx, dir: usedDir });
+
+                        const wasGuidedWaiting = state.step === "WAIT_TILT" && state.selectedKN3 !== null;
+                        if (wasGuidedWaiting) {
+                            state.pendingTiltDiamond = {
+                                idx: idx,
+                                dc: state.diamondCount,
+                                speed: usedSp,
+                                dir: usedDir,
+                                key: key
+                            };
+                            // Wurfrichtungstreu zurück in CORR / Step ZF (kein Auto-Switch vor ZF!)
+                            state.corrDirection = usedDir;
+                            state.corrSpeed = usedSp;
+                            state.step = "ZF";
+                            state.appMode = "CORR";
+                            saveState();
+                            showToast("Tilt R" + (idx + 1) + " (" + usedDir + ") gespeichert → ZF eingeben");
+                            renderAll();
+                            return;
+                        }
+
+                        if (state.tiltAutoSwitch) {
+                            state.tiltDirection = usedDir === "L" ? "R" : "L";
+                        }
+                        saveState();
+                        showToast(state.kessel + "·" + state.croupier + "·" + usedDir + "·" + SPEED_LABELS[usedSp].short + ": Raute R" + (idx + 1));
+                        renderAll();
+                    });
+                });
+            }
+
+            // =========================================================================
+            // 11. INTERAKTIONS-LOGIK (KN3 → PROGNOSE/SPEED → TILT → ZF)
+            // =========================================================================
+            function clearHighlights() {
+                for (let i = 0; i < WHEEL_CW.length; i++) {
+                    const el = document.getElementById("slice-" + WHEEL_CW[i]);
+                    if (el) el.classList.remove("selected-kn3");
+                }
+            }
+
+            function resetInputStep(reason) {
+                const hadPending = state.step !== "KN3" || state.selectedKN3 !== null || state.pendingTiltDiamond !== null;
+                state.step = "KN3";
+                state.selectedKN3 = null;
+                state.pendingTiltDiamond = null;
+                state.lockedDir = null;
+                document.getElementById("speed-overlay").classList.remove("open");
+                clearHighlights();
+                if (hadPending && reason) {
+                    showToast("Angefangener Coup verworfen (" + reason + ")");
+                }
+            }
+
+            function highlightLastSpeedInOverlay() {
+                const map = { slow: "btn-speed-slow", mid: "btn-speed-mid", fast: "btn-speed-fast" };
+                Object.keys(map).forEach(function (key) {
+                    const btn = document.getElementById(map[key]);
+                    if (btn) btn.classList.toggle("is-last-speed", key === state.corrSpeed);
+                });
+            }
+
+            function applyDemoTiltData() {
+                const dc = state.diamondCount;
+                const key = getTiltKey(state.kessel, state.croupier, state.tiltDirection, state.tiltSpeed, dc);
+                state.tiltData[key] = dc === 8
+                    ? [4, 5, 17, 6, 3, 4, 7, 5]
+                    : [3, 4, 15, 6, 3, 2, 3, 4, 8, 5, 3, 2];
+                saveState();
+                showToast("Demo-Tilt geladen (Peak R3)");
+                renderAll();
+            }
+
+            function onPocketClick(num) {
+                const now = Date.now();
+                if (now - lastTapTs < 120) return;
+                lastTapTs = now;
+
+                if (state.step === "KN3") {
+                    state.selectedKN3 = num;
+                    state.lockedDir = state.corrDirection;
+                    state.pendingTiltDiamond = null;
+                    state.step = "SPEED";
+                    clearHighlights();
+                    const el = document.getElementById("slice-" + num);
+                    if (el) el.classList.add("selected-kn3");
+                    document.getElementById("speed-subtitle").textContent =
+                        "KN3 = " + num + " (" + state.kessel + " · " + state.croupier + " · " + state.corrDirection + " · zuletzt: " + SPEED_LABELS[state.corrSpeed].name + ")";
+                    highlightLastSpeedInOverlay();
+                    renderAll();
+                    document.getElementById("speed-overlay").classList.add("open");
+                } else if (state.step === "ZF") {
+                    const kn3 = state.selectedKN3;
+                    const zf = num;
+                    const recordedDir = state.lockedDir || state.corrDirection;
+                    const recordedSpeed = state.corrSpeed;
+                    const res = calculateDelta(kn3, zf, recordedDir);
+                    const nowObj = new Date();
+                    const isoStr = nowObj.toISOString();
+                    const timeStr = nowObj.toLocaleTimeString("de-DE", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        second: "2-digit"
+                    });
+
+                    const linkedTilt = state.pendingTiltDiamond
+                        ? {
+                            idx: state.pendingTiltDiamond.idx,
+                            dc: state.pendingTiltDiamond.dc,
+                            speed: state.pendingTiltDiamond.speed
+                        }
+                        : null;
+
+                    const newSeq = ++coupSeq;
+                    state.coups.unshift({
+                        id: now + "_" + newSeq,
+                        seq: newSeq,
+                        k: state.kessel,
+                        c: state.croupier,
+                        dir: recordedDir,
+                        speed: recordedSpeed,
+                        kn3: kn3,
+                        zf: zf,
+                        diff: res.diff,
+                        delta: res.delta,
+                        linkedTilt: linkedTilt,
+                        isoTime: isoStr,
+                        time: timeStr
+                    });
+
+                    if (state.corrAutoSwitch) {
+                        const nextDir = recordedDir === "L" ? "R" : "L";
+                        state.corrDirection = nextDir;
+                        state.tiltDirection = nextDir;
+                    }
+                    resetInputStep();
+                    saveState();
+                    showToast(
+                        state.kessel + "·" + state.croupier + "·" + recordedDir + "·" + SPEED_LABELS[recordedSpeed].short +
+                        ": " + kn3 + "→" + zf + " (Δ" + res.delta + ", " + res.diff + " F.)" +
+                        (linkedTilt ? " · R" + (linkedTilt.idx + 1) : "")
+                    );
+                    renderAll();
+                }
+            }
+
+            function chooseSpeed(speedKey) {
+                state.corrSpeed = speedKey;
+                // Empfehlung: tiltSpeed bleibt entkoppelt und wird nicht durch corrSpeed überschrieben
+                state.tiltDirection = state.lockedDir || state.corrDirection;
+                state.step = "WAIT_TILT";
+                state.appMode = "TILT";
+                document.getElementById("speed-overlay").classList.remove("open");
+                saveState();
+                showToast("Speed " + SPEED_LABELS[speedKey].name + " · Raute (" + state.tiltDirection + ") klicken");
+                renderAll();
+            }
+
+            // =========================================================================
+            // 12. RENDERING (SETZTIPPS, SIGNAL-GATE, RANKING, VERLAUF, HEADER)
+            // =========================================================================
+            function renderBetTips(evalResult, tiltStats) {
+                const title = document.getElementById("bet-tips-title");
+                const content = document.getElementById("bet-tips-content");
+                const cov = document.getElementById("bet-tips-coverage");
+                const sigTag = document.getElementById("signal-status-tag");
+                const visBtn = document.getElementById("btn-vis-toggle");
+                const autoBtn = document.getElementById("btn-corr-autoswitch");
+
+                visBtn.textContent = "Vis-à-vis: " + (state.visAVisEnabled ? "AN" : "AUS");
+                visBtn.className = "vis-toggle-btn" + (state.visAVisEnabled ? " active" : "");
+
+                autoBtn.textContent = "L↔R: " + (state.corrAutoSwitch ? "AN" : "AUS");
+                autoBtn.className = "vis-toggle-btn" + (state.corrAutoSwitch ? " autoswitch-on" : "");
+
+                const hasForecastContext = (state.step === "ZF" || state.step === "SPEED") && state.selectedKN3 !== null && evalResult.ready;
+                if (!hasForecastContext) {
+                    title.textContent = "Setztipps (max. 3 Jetons)";
+                    cov.classList.remove("visible");
+                    sigTag.classList.add("is-hidden");
+                    content.innerHTML = '<span class="bet-tips-placeholder">KN3 wählen → Prognose/Speed → Tilt → ZF (ab 3 Würfen)</span>';
+                    return;
+                }
+
+                sigTag.classList.remove("is-hidden");
+                if (evalResult.zeroVariance) {
+                    sigTag.className = "signal-tag zero-var";
+                    sigTag.textContent = "Varianz = 0";
+                } else if (evalResult.rayleigh && evalResult.rayleigh.significant) {
+                    sigTag.className = "signal-tag confirmed";
+                    sigTag.textContent = "Signal (p<0,05)";
+                } else {
+                    sigTag.className = "signal-tag unconfirmed";
+                    sigTag.textContent = "Unbestätigt";
+                }
+
+                const best = evalResult.best;
+                const centerPocket = pocketFromDiff(state.selectedKN3, state.corrDirection, best.centerDiff);
+
+                const targetNums = getSectorNumbersAroundCenter(centerPocket);
+                const requiredCenter = best.mode === "37" ? centerPocket : null;
+
+                let oppositeNums = null;
+                if (state.visAVisEnabled && tiltStats.isSignificant) {
+                    const visIdx = (WHEEL_CW.indexOf(centerPocket) + 18) % 37;
+                    const visPocket = WHEEL_CW[visIdx];
+                    oppositeNums = getSectorNumbersAroundCenter(visPocket);
+                }
+
+                const betResult = findBestBets(targetNums, requiredCenter, oppositeNums);
+
+                title.textContent = betResult.swapped
+                    ? "Setztipps (Vis-à-vis)"
+                    : (best.mode === "37"
+                        ? "Setztipps (Zentrum: " + centerPocket + ")"
+                        : "Setztipps (~" + centerPocket + " · 4 Sekt.*)");
+
+                cov.textContent = betResult.hitsMain + "/" + targetNums.length + " Kern" +
+                    (oppositeNums ? (" · +" + betResult.hitsOpp + " Vis") : "");
+                cov.classList.add("visible");
+
+                content.innerHTML = betResult.bets.map(function (b) {
+                    const isCenterChip = requiredCenter !== null && b.nums.indexOf(requiredCenter) >= 0;
+                    const cls = b.isVisOnly ? " chip-vis" : (isCenterChip ? " chip-center" : "");
+                    return '<span class="bet-chip' + cls + '">' + b.label + '</span>';
+                }).join("");
+            }
+
+            function renderRanking(evalResult) {
+                const badge = document.getElementById("sample-warning-badge");
+                const rayleighNote = document.getElementById("rayleigh-note-text");
+                const n = evalResult.count;
+                const ray = evalResult.rayleigh;
+
+                if (ray && ray.ready) {
+                    if (ray.zeroVariance) {
+                        rayleighNote.textContent = "Alle diffs sind identisch (Varianz = 0) – kein belastbarer Zufallstest möglich.";
+                        badge.title = "Null-Varianz: Alle gespeicherten Differenzen in diesem Topf sind identisch.";
+                    } else {
+                        const rText = "R̄ = " + ray.rBar.toFixed(2) + " · Z = " + ray.z.toFixed(2) + " · p ≈ " + ray.p.toFixed(3) +
+                            (ray.significant ? " (Abweichung p < 0,05)" : " (Kein signifikantes Signal · Zufallsbereich)");
+                        rayleighNote.textContent = rText;
+                        badge.title = "Rayleigh-Test (37 Fächer, korrigiert): " + rText;
+                    }
+                } else {
+                    rayleighNote.textContent = "ab n ≥ 3 berechenbar";
+                    badge.title = "Rayleigh-Test erst ab 3 Würfen im aktuellen Topf verfügbar";
+                }
+
+                if (evalResult.zeroVariance) {
+                    badge.className = "sample-badge sample-mid";
+                    badge.textContent = "n = " + n + " · Varianz = 0";
+                } else if (n < 15) {
+                    badge.className = "sample-badge sample-low";
+                    badge.textContent = "n = " + n + " · Sehr kleine Stichprobe";
+                } else if (n < 30) {
+                    badge.className = "sample-badge sample-mid";
+                    badge.textContent = "n = " + n + " · Erster Hinweis";
+                } else {
+                    badge.className = "sample-badge sample-ok";
+                    badge.textContent = "n = " + n + " · Belastbarere Basis";
+                }
+
+                const tbody = document.getElementById("ranking-body");
+                if (!evalResult.ready) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="history-empty">Noch ' + evalResult.count + '/3 Würfe in ' +
+                        state.kessel + '·' + state.croupier + '·' + state.corrDirection + '·' + SPEED_LABELS[state.corrSpeed].name + '.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = evalResult.ranking.map(function (r, idx) {
+                    const predText = r.mode === "37"
+                        ? ("+" + r.prediction + " F.")
+                        : ("Δ" + r.prediction + " (~+" + r.centerDiff + " F.)");
+                    const isWinner = evalResult.hasBacktest && evalResult.hasReliableWinner && idx === 0 && r.isAboveBaseline;
+                    let rateText = "ab 4 Würfen";
+                    if (evalResult.hasBacktest && r.hitRate !== null) {
+                        const tagLabel = evalResult.zeroVariance
+                            ? "Varianz=0"
+                            : (!evalResult.hasReliableWinner
+                                ? "zu klein"
+                                : (r.isAboveBaseline ? "> Zufall" : "Zufallsniveau"));
+                        rateText = r.hitRate + " % (" + r.hits + "/" + r.evaluated + ")" +
+                            '<span class="baseline-tag ' + (r.isAboveBaseline ? 'above' : '') + '">' + tagLabel + '</span>';
+                    }
+                    return (
+                        '<tr class="' + (isWinner ? 'is-best' : '') + '">' +
+                            '<td>' + (isWinner ? '★ ' : '') + r.id + '</td>' +
+                            '<td><span class="res-badge ' + (r.mode === '37' ? 'res-37' : '') + '" title="' + r.resLabel + '">' + r.shortRes + '</span></td>' +
+                            '<td>' + predText + '</td>' +
+                            '<td>' + rateText + '</td>' +
+                        '</tr>'
+                    );
+                }).join("");
+            }
+
+            function renderHistory() {
+                const filter = state.historyFilter;
+                document.getElementById("tab-ALL").textContent = "Alle (" + state.coups.length + ")";
+
+                ["CUR", "KC", "ALL"].forEach(function (t) {
+                    const tab = document.getElementById("tab-" + t);
+                    tab.className = "filter-tab" + (t === filter ? " active-" + t : "");
+                });
+
+                const list = state.coups.filter(function (c) {
+                    if (filter === "CUR") {
+                        return c.k === state.kessel && c.c === state.croupier && c.dir === state.corrDirection && c.speed === state.corrSpeed;
+                    }
+                    if (filter === "KC") {
+                        return c.k === state.kessel && c.c === state.croupier;
+                    }
+                    return true;
+                });
+
+                const container = document.getElementById("history-list");
+                if (list.length === 0) {
+                    container.innerHTML = '<div class="history-empty">Noch keine Coups in dieser Auswahl.</div>';
+                    return;
+                }
+
+                container.innerHTML = list.map(function (c) {
+                    const dirCls = c.dir === "L" ? "dir-L" : "dir-R";
+                    const spShort = SPEED_LABELS[c.speed] ? SPEED_LABELS[c.speed].short : "M";
+                    const timeTitle = c.isoTime ? (' title="' + c.isoTime + '"') : "";
+                    const tiltHtml = c.linkedTilt
+                        ? '<span class="history-tilt-tag">R' + (c.linkedTilt.idx + 1) + '</span>'
+                        : '';
+                    return (
+                        '<div class="history-item">' +
+                            '<div class="history-left">' +
+                                '<span class="history-tag">' + c.k + '·' + c.c + '</span>' +
+                                '<span class="history-dir ' + dirCls + '">' + c.dir + '</span>' +
+                                '<span class="history-tag">' + spShort + '</span>' +
+                                tiltHtml +
+                                '<div class="history-coup">' +
+                                    '<span class="num-pill ' + getNumPillClass(c.kn3) + '">' + c.kn3 + '</span>' +
+                                    '<span>→</span>' +
+                                    '<span class="num-pill ' + getNumPillClass(c.zf) + '">' + c.zf + '</span>' +
+                                    '<span class="history-delta">Δ' + c.delta + ' (' + c.diff + 'F)</span>' +
+                                '</div>' +
+                            '</div>' +
+                            '<span class="history-time"' + timeTitle + '>' + c.time + '</span>' +
+                        '</div>'
+                    );
+                }).join("");
+            }
+
+            function renderAll() {
+                const isCorr = state.appMode === "CORR";
+                document.getElementById("corr-wheel-area").classList.toggle("is-hidden", !isCorr);
+                document.getElementById("corr-bottom").classList.toggle("is-hidden", !isCorr);
+                document.getElementById("tilt-wheel-area").classList.toggle("is-hidden", isCorr);
+                document.getElementById("tilt-bottom").classList.toggle("is-hidden", isCorr);
+
+                document.querySelectorAll("#kessel-group .pill-btn").forEach(function (btn) {
+                    btn.className = "pill-btn" + (btn.getAttribute("data-k") === state.kessel ? " active-k" : "");
+                });
+                document.querySelectorAll("#croupier-group .pill-btn").forEach(function (btn) {
+                    btn.className = "pill-btn" + (btn.getAttribute("data-c") === state.croupier ? " active-c" : "");
+                });
+
+                const activeDir = getActiveDir();
+                const locked = isGuidedCoupActive() && state.lockedDir !== null;
+                const countL = isCorr
+                    ? state.coups.filter(function (x) { return x.k === state.kessel && x.c === state.croupier && x.dir === "L" && x.speed === state.corrSpeed; }).length
+                    : getTiltArray(state.kessel, state.croupier, "L", state.tiltSpeed, state.diamondCount).reduce(function (a, b) { return a + b; }, 0);
+                const countR = isCorr
+                    ? state.coups.filter(function (x) { return x.k === state.kessel && x.c === state.croupier && x.dir === "R" && x.speed === state.corrSpeed; }).length
+                    : getTiltArray(state.kessel, state.croupier, "R", state.tiltSpeed, state.diamondCount).reduce(function (a, b) { return a + b; }, 0);
+                document.getElementById("count-L").textContent = String(countL);
+                document.getElementById("count-R").textContent = String(countR);
+
+                const corrSpName = SPEED_LABELS[state.corrSpeed].name;
+                const tiltSpName = SPEED_LABELS[state.tiltSpeed].name;
+                document.getElementById("btn-L").title = isCorr
+                    ? "Korrelations-Topf: " + state.kessel + " · " + state.croupier + " · L · " + corrSpName + " (" + countL + " Würfe)"
+                    : "Tilt-Topf: " + state.kessel + " · " + state.croupier + " · L · " + tiltSpName + " · " + state.diamondCount + "R (" + countL + " Würfe)";
+                document.getElementById("btn-R").title = isCorr
+                    ? "Korrelations-Topf: " + state.kessel + " · " + state.croupier + " · R · " + corrSpName + " (" + countR + " Würfe)"
+                    : "Tilt-Topf: " + state.kessel + " · " + state.croupier + " · R · " + tiltSpName + " · " + state.diamondCount + "R (" + countR + " Würfe)";
+
+                const btnL = document.getElementById("btn-L");
+                const btnR = document.getElementById("btn-R");
+                btnL.className = "dir-btn" + (activeDir === "L" ? " active-L" : "") + (locked && state.lockedDir !== "L" ? " locked-dir" : "");
+                btnR.className = "dir-btn" + (activeDir === "R" ? " active-R" : "") + (locked && state.lockedDir !== "R" ? " locked-dir" : "");
+                btnL.disabled = locked && state.lockedDir !== "L";
+                btnR.disabled = locked && state.lockedDir !== "R";
+
+                const badge = document.getElementById("center-badge");
+                const mode = document.getElementById("center-mode");
+                const kn3Info = document.getElementById("center-kn3-info");
+                badge.textContent = state.kessel + " · " + state.croupier + " · " + state.corrDirection + " · " + SPEED_LABELS[state.corrSpeed].short;
+                badge.className = "center-badge " + (state.corrDirection === "L" ? "badge-L" : "badge-R");
+
+                if (state.step === "KN3") {
+                    mode.textContent = "KN3";
+                    mode.className = "center-mode";
+                    kn3Info.classList.remove("visible");
+                } else if (state.step === "SPEED") {
+                    mode.textContent = "SPEED";
+                    mode.className = "center-mode mode-speed";
+                    kn3Info.textContent = "KN3: " + state.selectedKN3;
+                    kn3Info.classList.add("visible");
+                } else {
+                    mode.textContent = "ZF";
+                    mode.className = "center-mode mode-zf";
+                    const tiltSuffix = state.pendingTiltDiamond ? (" · R" + (state.pendingTiltDiamond.idx + 1)) : "";
+                    kn3Info.textContent = "KN3: " + state.selectedKN3 + " (" + corrSpName + tiltSuffix + ")";
+                    kn3Info.classList.add("visible");
+                }
+
+                const evalResult = evaluateAllMethods(state.kessel, state.croupier, state.corrDirection, state.corrSpeed);
+                const tiltStatsForCorr = getActiveTiltForCorr();
+
+                document.getElementById("prog-dot").className = "prog-dot" + (state.corrDirection === "R" ? " dot-R" : "");
+                const progLabel = document.getElementById("prog-label");
+                const progRes = document.getElementById("prog-resolution");
+                const progVal = document.getElementById("prog-value");
+                const progMethod = document.getElementById("prog-method");
+                progMethod.className = "prog-method";
+
+                if (!evalResult.ready) {
+                    progLabel.innerHTML = "Δ<sub>prog</sub> =";
+                    progRes.textContent = "Topf: " + corrSpName;
+                    progVal.textContent = "–";
+                    progMethod.textContent = "Sammle Daten (" + evalResult.count + "/3)";
+                } else {
+                    const best = evalResult.best;
+                    if (best.mode === "37") {
+                        progLabel.innerHTML = "Ziel =";
+                        progRes.textContent = "37 Fächer (Zentrum)";
+                        if ((state.step === "ZF" || state.step === "SPEED") && state.selectedKN3 !== null) {
+                            const cPocket = pocketFromDiff(state.selectedKN3, state.corrDirection, best.prediction);
+                            progVal.textContent = "Fach " + cPocket;
+                        } else {
+                            progVal.textContent = "+" + best.prediction + " F.";
+                        }
+                    } else {
+                        progLabel.innerHTML = "Δ<sub>prog</sub> =";
+                        progRes.textContent = "4 Sekt.* (≈9,25 F. · ~+" + best.centerDiff + "F)";
+                        progVal.textContent = "Δ" + best.prediction;
+                    }
+
+                    if (evalResult.zeroVariance) {
+                        progMethod.textContent = "Null-Varianz (alle diffs gleich)";
+                        progMethod.className = "prog-method no-signal";
+                    } else if (!evalResult.rayleigh || !evalResult.rayleigh.significant) {
+                        progMethod.textContent = "Kein signifikantes Signal · Zufallsbereich";
+                        progMethod.className = "prog-method no-signal";
+                    } else if (!evalResult.hasReliableWinner) {
+                        progMethod.textContent = best.id + " (" + best.hitRate + " % · Backtest zu klein)";
+                    } else {
+                        progMethod.textContent = best.id + " (" + best.hitRate + " %" + (best.isAboveBaseline ? " · > Zufall" : " · Zufallsniveau") + ")";
+                    }
+                }
+
+                const hasAnyData = state.coups.length > 0 || Object.keys(state.tiltData).length > 0;
+                document.getElementById("btn-undo").disabled = state.coups.length === 0;
+                document.getElementById("btn-clear").disabled = !hasAnyData;
+                document.getElementById("btn-export-csv").disabled = !hasAnyData;
+                document.getElementById("btn-export-json").disabled = !hasAnyData;
+
+                renderRRHint(tiltStatsForCorr);
+                renderOverlay(evalResult);
+                renderBetTips(evalResult, tiltStatsForCorr);
+                renderTiltWheelAndStats();
+                renderRanking(evalResult);
+                renderHistory();
+            }
+
+            // =========================================================================
+            // 13. EVENT-BINDUNGEN
+            // =========================================================================
+            function bindEvents() {
+                document.getElementById("btn-guided-skip-tilt").addEventListener("click", function () {
+                    state.pendingTiltDiamond = null;
+                    state.corrDirection = state.lockedDir || state.corrDirection;
+                    state.step = "ZF";
+                    state.appMode = "CORR";
+                    renderAll();
+                    showToast("Ohne Tilt → ZF eingeben");
+                });
+
+                document.getElementById("btn-guided-cancel").addEventListener("click", function () {
+                    resetInputStep("Abgebrochen");
+                    state.appMode = "CORR";
+                    renderAll();
+                });
+
+                document.querySelectorAll("#kessel-group .pill-btn").forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        const nextK = btn.getAttribute("data-k");
+                        state.kessel = nextK;
+                        resetInputStep("Kesselwechsel auf " + nextK);
+                        saveState();
+                        renderAll();
+                    });
+                });
+
+                document.querySelectorAll("#croupier-group .pill-btn").forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        const nextC = btn.getAttribute("data-c");
+                        state.croupier = nextC;
+                        resetInputStep("Croupierwechsel auf " + nextC);
+                        saveState();
+                        renderAll();
+                    });
+                });
+
+                document.getElementById("btn-L").addEventListener("click", function () {
+                    if (isGuidedCoupActive() && state.lockedDir && state.lockedDir !== "L") {
+                        showToast("Richtung im laufenden Coup auf " + state.lockedDir + " fixiert");
+                        return;
+                    }
+                    setActiveDir("L");
+                    if (state.appMode === "CORR") resetInputStep("Richtungswechsel auf L");
+                    saveState();
+                    renderAll();
+                });
+
+                document.getElementById("btn-R").addEventListener("click", function () {
+                    if (isGuidedCoupActive() && state.lockedDir && state.lockedDir !== "R") {
+                        showToast("Richtung im laufenden Coup auf " + state.lockedDir + " fixiert");
+                        return;
+                    }
+                    setActiveDir("R");
+                    if (state.appMode === "CORR") resetInputStep("Richtungswechsel auf R");
+                    saveState();
+                    renderAll();
+                });
+
+                document.getElementById("btn-corr-autoswitch").addEventListener("click", function () {
+                    state.corrAutoSwitch = !state.corrAutoSwitch;
+                    saveState();
+                    showToast("KN3↔ZF Auto-Switch L↔R: " + (state.corrAutoSwitch ? "AN" : "AUS"));
+                    renderAll();
+                });
+
+                document.getElementById("btn-vis-toggle").addEventListener("click", function () {
+                    state.visAVisEnabled = !state.visAVisEnabled;
+                    saveState();
+                    showToast("Vis-à-vis-Modus: " + (state.visAVisEnabled ? "AN" : "AUS"));
+                    renderAll();
+                });
+
+                document.getElementById("btn-speed-slow").addEventListener("click", function () { chooseSpeed("slow"); });
+                document.getElementById("btn-speed-mid").addEventListener("click", function () { chooseSpeed("mid"); });
+                document.getElementById("btn-speed-fast").addEventListener("click", function () { chooseSpeed("fast"); });
+                document.getElementById("btn-speed-cancel").addEventListener("click", function () {
+                    resetInputStep("Abgebrochen");
+                    renderAll();
+                });
+
+                document.getElementById("btn-dc-8").addEventListener("click", function () {
+                    state.diamondCount = 8;
+                    saveState();
+                    renderAll();
+                });
+                document.getElementById("btn-dc-12").addEventListener("click", function () {
+                    state.diamondCount = 12;
+                    saveState();
+                    renderAll();
+                });
+                document.querySelectorAll("#tilt-speed-group .tilt-seg-btn").forEach(function (btn) {
+                    btn.addEventListener("click", function () {
+                        state.tiltSpeed = btn.getAttribute("data-ts");
+                        saveState();
+                        renderAll();
+                    });
+                });
+                document.getElementById("btn-tilt-autoswitch").addEventListener("click", function () {
+                    state.tiltAutoSwitch = !state.tiltAutoSwitch;
+                    saveState();
+                    showToast("Tilt Auto-Switch L↔R: " + (state.tiltAutoSwitch ? "AN" : "AUS"));
+                    renderAll();
+                });
+
+                document.getElementById("btn-tilt-undo").addEventListener("click", function () {
+                    const last = state.tiltUndoStack.pop();
+                    if (!last) { showToast("Nichts zum Rückgängigmachen"); return; }
+                    const arr = state.tiltData[last.key];
+                    if (arr && arr[last.idx] > 0) arr[last.idx]--;
+                    saveState();
+                    showToast("Undo: R" + (last.idx + 1) + " in " + last.key.replace(/_/g, "·") + " (Richtung unverändert)");
+                    renderAll();
+                });
+
+                document.getElementById("btn-offset-toggle").addEventListener("click", function () {
+                    const off = getRROffset(state.kessel, state.tiltDirection);
+                    off.active = !off.active;
+                    saveState();
+                    showToast("RR-Anker (" + state.kessel + "·" + state.tiltDirection + "): " + (off.active ? "AN" : "AUS"));
+                    renderAll();
+                });
+                document.getElementById("btn-offset-minus").addEventListener("click", function () {
+                    const off = getRROffset(state.kessel, state.tiltDirection);
+                    off.steps = (off.steps - 1 + 37) % 37;
+                    saveState();
+                    renderAll();
+                });
+                document.getElementById("btn-offset-plus").addEventListener("click", function () {
+                    const off = getRROffset(state.kessel, state.tiltDirection);
+                    off.steps = (off.steps + 1) % 37;
+                    saveState();
+                    renderAll();
+                });
+
+                const demoModal = document.getElementById("demo-modal");
+                document.getElementById("btn-tilt-demo").addEventListener("click", function () {
+                    const dc = state.diamondCount;
+                    const stats = computeTiltStats(state.kessel, state.croupier, state.tiltDirection, state.tiltSpeed, dc);
+                    if (stats.n > 0) {
+                        document.getElementById("demo-modal-text").textContent =
+                            "In " + state.kessel + "·" + state.croupier + "·" + state.tiltDirection + "·" + SPEED_LABELS[state.tiltSpeed].short + " (" + dc + "R) sind bereits " +
+                            stats.n + " Würfe gespeichert. Mit Demo-Daten überschreiben?";
+                        demoModal.classList.add("open");
+                    } else {
+                        applyDemoTiltData();
+                    }
+                });
+                document.getElementById("demo-cancel").addEventListener("click", function () {
+                    demoModal.classList.remove("open");
+                });
+                document.getElementById("demo-confirm").addEventListener("click", function () {
+                    demoModal.classList.remove("open");
+                    applyDemoTiltData();
+                });
+
+                document.getElementById("btn-tilt-reset").addEventListener("click", function () {
+                    const key = getTiltKey(state.kessel, state.croupier, state.tiltDirection, state.tiltSpeed, state.diamondCount);
+                    state.tiltData[key] = new Array(state.diamondCount).fill(0);
+                    state.tiltUndoStack = state.tiltUndoStack.filter(function (entry) { return entry.key !== key; });
+                    saveState();
+                    showToast("Tilt-Topf zurückgesetzt");
+                    renderAll();
+                });
+
+                document.getElementById("tab-CUR").addEventListener("click", function () { state.historyFilter = "CUR"; renderHistory(); });
+                document.getElementById("tab-KC").addEventListener("click", function () { state.historyFilter = "KC"; renderHistory(); });
+                document.getElementById("tab-ALL").addEventListener("click", function () { state.historyFilter = "ALL"; renderHistory(); });
+
+                document.getElementById("btn-export-csv").addEventListener("click", exportCSV);
+                document.getElementById("btn-export-json").addEventListener("click", exportJSON);
+                document.getElementById("btn-import-json").addEventListener("click", function () {
+                    const input = document.getElementById("input-import-json");
+                    input.value = "";
+                    input.click();
+                });
+                document.getElementById("input-import-json").addEventListener("change", function (ev) {
+                    const file = ev.target.files && ev.target.files[0];
+                    if (file) handleImportJSON(file);
+                });
+
+                document.getElementById("btn-undo").addEventListener("click", function () {
+                    if (state.coups.length === 0) return;
+                    const removed = state.coups.shift();
+                    saveState();
+                    showToast("Rückgängig: " + removed.k + "·" + removed.c + " (" + removed.kn3 + "→" + removed.zf + ")");
+                    renderAll();
+                });
+
+                const modal = document.getElementById("reset-modal");
+                document.getElementById("btn-clear").addEventListener("click", function () {
+                    if (state.coups.length === 0 && Object.keys(state.tiltData).length === 0) return;
+                    modal.classList.add("open");
+                });
+                document.getElementById("modal-cancel").addEventListener("click", function () {
+                    modal.classList.remove("open");
+                });
+                document.getElementById("modal-confirm").addEventListener("click", function () {
+                    state.coups = [];
+                    state.tiltData = {};
+                    state.tiltUndoStack = [];
+                    state.rrOffsets = {};
+                    coupSeq = 0;
+                    resetInputStep();
+                    saveState();
+                    modal.classList.remove("open");
+                    showToast("Alle Daten & RR-Offsets gelöscht");
+                    renderAll();
+                });
+            }
+
+            window.addEventListener("storage", function (ev) {
+                if (ev.key === STORAGE_KEY) {
+                    loadState();
+                    renderAll();
+                    showToast("Daten aus anderem Tab synchronisiert");
+                }
+            });
+
+            window.addEventListener("DOMContentLoaded", function () {
+                loadState();
+                buildWheel();
+                bindEvents();
+                renderAll();
+            });
+        })();
+    </script>
+</body>
+</html>
